@@ -71,16 +71,16 @@ const DEFAUT = {
   profil: {
     prenom: "Kadi",
     salaireAnnuel: 106600,
-    paieNette: 2700, // net aux 2 semaines, à ajuster
+    paieNette: 2368.51, // médiane des 28 paies 2026
     prochainePaie: prochainVendredi(), // vendredi de paie (ancre du cycle aux 2 semaines)
     pin: "", // code PIN optionnel — vide = pas de verrou
   },
   dettes: [
-    { id: uid(), nom: "Carte de crédit 1", solde: 5500, limite: 8000, taux: 19.99, minimum: 110, dansBudget: true, jourReleve: 0, jourEcheance: 0 },
-    { id: uid(), nom: "Carte de crédit 2", solde: 5500, limite: 8000, taux: 20.99, minimum: 110, dansBudget: true, jourReleve: 0, jourEcheance: 0 },
-    { id: uid(), nom: "Carte de crédit 3", solde: 5500, limite: 8000, taux: 19.99, minimum: 110, dansBudget: true, jourReleve: 0, jourEcheance: 0 },
-    { id: uid(), nom: "Carte de crédit 4", solde: 5500, limite: 8000, taux: 21.99, minimum: 110, dansBudget: true, jourReleve: 0, jourEcheance: 0 },
-    { id: uid(), nom: "Marge de crédit", solde: 3000, limite: 10000, taux: 9.45, minimum: 60, dansBudget: true, jourReleve: 0, jourEcheance: 0 },
+    { id: uid(), nom: "BMO Marge ••0318", solde: 4645.53, limite: 5000, taux: 12.48, minimum: 93, minAuto: false, dansBudget: true, jourReleve: 0, jourEcheance: 0 },
+    { id: uid(), nom: "BMO Mastercard ••5157", solde: 4663.19, limite: 4750, taux: 20.99, minimum: 140, minAuto: true, dansBudget: true, jourReleve: 0, jourEcheance: 0 },
+    { id: uid(), nom: "BMO Visa ••4656", solde: 1040.12, limite: 4900, taux: 20.99, minimum: 31, minAuto: true, dansBudget: true, jourReleve: 0, jourEcheance: 0 },
+    { id: uid(), nom: "RBC Visa ••4436", solde: 6881.81, limite: 0, taux: 20.99, minimum: 206, minAuto: true, dansBudget: true, jourReleve: 0, jourEcheance: 0 },
+    { id: uid(), nom: "Amex ••2002", solde: 973.83, limite: 0, taux: 21.99, minimum: 29, minAuto: true, dansBudget: true, jourReleve: 0, jourEcheance: 0 },
     { id: uid(), nom: "Hydro — ancien loyer", solde: 600, limite: 0, taux: 0, minimum: 0, paiement: 75, dansBudget: false, jourReleve: 0, jourEcheance: 0 },
     { id: uid(), nom: "Téléphone — ancien loyer + actuel", solde: 400, limite: 0, taux: 0, minimum: 0, paiement: 60, dansBudget: false, jourReleve: 0, jourEcheance: 0 },
   ],
@@ -101,7 +101,9 @@ const DEFAUT = {
   },
   jalonsVus: {},
   analyse: null,
-  detteInitiale: 26000,
+  detteInitiale: 18204.48,
+  bilans: {},
+  regles: null,
   budgetCartes: 1300,
   objectifMois: 15,
   seuilUtil: 30,
@@ -116,7 +118,8 @@ const DEFAUT = {
   investissements: [
     { id: uid(), nom: "REER (retenue sur paie)", solde: 0, contribution: 400, freq: "preleve", rendement: 6, zakatable: false, depuis: isoLocal() },
     { id: uid(), nom: "CELIAPP — Desjardins", solde: 0, contribution: 150, freq: "paie", rendement: 5, zakatable: true, depuis: isoLocal() },
-    { id: uid(), nom: "CELI — Wealthsimple", solde: 0, contribution: 150, freq: "paie", rendement: 7, zakatable: true, depuis: isoLocal() },
+    { id: uid(), nom: "CELI — Wealthsimple", solde: 1995.65, contribution: 150, freq: "mois", rendement: 7, zakatable: true, depuis: isoLocal() },
+    { id: uid(), nom: "Épargne Desjardins (ET1)", solde: 2469, contribution: 150, freq: "mois", rendement: 2, zakatable: true, depuis: isoLocal() },
   ],
   mvtInvest: [],
   zakat: {
@@ -146,13 +149,13 @@ const DEFAUT = {
   },
   fils: {
     entrees: [
-      { id: uid(), nom: "Pension alimentaire (le 1er)", montant: 0 },
-      { id: uid(), nom: "Pension alimentaire (le 16)", montant: 0 },
-      { id: uid(), nom: "Allocation famille — Québec (le 3)", montant: 0 },
-      { id: uid(), nom: "ACE — Canada (le 20)", montant: 0 },
+      { id: uid(), nom: "Pension alimentaire — Revenu Québec (le 1er)", montant: 232.79 },
+      { id: uid(), nom: "Pension alimentaire — Revenu Québec (le 16)", montant: 232.79 },
+      { id: uid(), nom: "Allocation famille — Québec (le 3)", montant: 146.73 },
+      { id: uid(), nom: "ACE — Canada (le 20)", montant: 257.66 },
     ],
     compte: { solde: 0 }, // compte Desjardins + carte débit de mon fils
-    reee: { solde: 0, contribution: 150, note: "Versements le 2 et le 16 du mois", rendement: 5, depuis: isoLocal() },
+    reee: { solde: 21053.25, contribution: 150, note: "Fiducie Desjardins, versements le 2 et le 16", rendement: 5, depuis: isoLocal() },
     transactions: [],
   },
   enveloppes: [
@@ -176,7 +179,8 @@ function planifierDettes(dettesIn, budget, seuil = 30) {
   let totalInterets = 0, m = 0, moisSousSeuil = null, planMois1 = null, alerteMin = false;
   const dates = {};
   const historique = [];
-  while (ds.some((d) => d.solde > 0.5) && m < 300) {
+  const remboursable = (d) => d.dansBudget || (d.paiement || 0) > 0;
+  while (ds.some((d) => d.solde > 0.5 && remboursable(d)) && m < 300) {
     m++;
     ds.forEach((d) => {
       if (d.solde > 0 && d.taux > 0) {
@@ -195,7 +199,9 @@ function planifierDettes(dettesIn, budget, seuil = 30) {
     // Budget cartes & marge : 1) minimums partout
     let pool = budget;
     ds.filter((d) => d.dansBudget && d.solde > 0).forEach((d) => {
-      const min = Math.min(d.solde, d.minimum || 0);
+      // Mois 1 : le minimum réel du relevé ; ensuite, un minimum auto suit le solde (5 %, règle Québec)
+      const minBase = d.minAuto && m > 1 ? minQuebec(d.solde) : (d.minimum || 0);
+      const min = Math.min(d.solde, minBase);
       const p = Math.min(min, pool);
       if (p < min - 0.01) alerteMin = true;
       d.solde -= p;
@@ -243,6 +249,7 @@ function budgetRequis(dettes, objectif, seuil) {
 }
 const dateDansNMois = (n) => {
   const d = new Date();
+  d.setDate(1); // évite le glissement du 29-31 vers le mois suivant (ex. « 29 février » → 1er mars)
   d.setMonth(d.getMonth() + n);
   return `${NOMS_MOIS[d.getMonth()]} ${d.getFullYear()}`;
 };
@@ -268,6 +275,7 @@ const dernierReleveIso = (jour) => {
 // Minimum d'une carte au Québec : 5 % du solde (au moins 10 $), ou le solde entier s'il est de 10 $ ou moins
 const minQuebec = (solde) => (solde <= 0 ? 0 : solde <= 10 ? Math.ceil(solde * 100) / 100 : Math.max(10, Math.ceil(solde * 0.05)));
 const estCarteCredit = (d) => !!d.dansBudget && d.limite > 0 && !/marge/i.test(d.nom || "");
+const memeJourDuMois = (date, jour) => !!jour && date.getDate() === Math.min(jour, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate());
 const fmtJour = (d) => (d ? `${d.getDate()} ${NOMS_MOIS[d.getMonth()]}` : "");
 const moinsJours = (d, n) => { const x = new Date(d); x.setDate(x.getDate() - n); return x; };
 const JOURS_SEM = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
@@ -338,6 +346,401 @@ function TooltipArgent({ active, payload, label }) {
   );
 }
 
+/* ================= MODULE BILAN ANNUEL ================= */
+const GRANDS_POSTES = ["Essentiels", "Famille et dons", "Style de vie", "Argent comptant et autre", "Coût de l'argent"];
+const POSTES_SOUPLES_DEF = ["Restaurants", "Magasinage", "Abonnements", "Sports et loisirs", "Divertissement", "Voyages", "Soins personnels", "Autre", "Retraits d'argent"];
+const somme = (rows) => Math.round(rows.reduce((s, r) => s + (+r.montant || 0), 0) * 100) / 100;
+const mediane = (xs) => { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const familleDette = (nom) => {
+  const N = (nom || "").toUpperCase();
+  if (/MARGE/.test(N)) return "marge";
+  if (/AMEX|AMERICAN/.test(N)) return "amex";
+  if (/RBC/.test(N)) return "rbc";
+  if (/BMO/.test(N) && /MASTER|ASCEND/.test(N)) return "bmo-mc";
+  if (/BMO/.test(N) && /VISA|INFINITE|ECLIPSE/.test(N)) return "bmo-visa";
+  const q = N.match(/(\d{4})\D*$/); return q ? "fin-" + q[1] : N;
+};
+// Les dettes du bilan, complétées par ce que l'onglet Dettes sait mieux : vrai taux (si celui du bilan est estimé) et limite connue
+const dettesBilanCompletees = (b, data) => (b.dettes || []).map((d) => {
+  const ex = (data?.dettes || []).find((x) => x.dansBudget && familleDette(x.nom) === familleDette(d.compte));
+  if (!ex) return d;
+  return { ...d, taux: d.taux_estime && ex.taux > 0 ? ex.taux : d.taux, limite: d.limite || ex.limite || null };
+});
+const dateLisible = (iso) => { if (!iso) return ""; const d = new Date(iso + "T00:00:00"); return `${d.getDate()} ${NOMS_MOIS[d.getMonth()]} ${d.getFullYear()}`; };
+const groupePar = (rows, f) => rows.reduce((acc, r) => { const k = f(r); (acc[k] = acc[k] || []).push(r); return acc; }, {});
+
+/* ---------- Lecture d'un CSV simple (virgule, point-virgule ou tabulation) ---------- */
+function lireCSV(texte) {
+  const lignes = texte.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
+  if (!lignes.length) return [];
+  const sep = [",", ";", "\t"].sort((a, b) => lignes[0].split(b).length - lignes[0].split(a).length)[0];
+  const decoupe = (l) => {
+    const out = []; let cur = "", q = false;
+    for (let i = 0; i < l.length; i++) {
+      const ch = l[i];
+      if (ch === '"') { if (q && l[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+      else if (ch === sep && !q) { out.push(cur); cur = ""; }
+      else cur += ch;
+    }
+    out.push(cur); return out.map((x) => x.trim());
+  };
+  const tete = decoupe(lignes[0]).map((h) => h.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""));
+  const col = (...noms) => tete.findIndex((h) => noms.some((n) => h === n || h.includes(n)));
+  const iD = col("date"), iDesc = col("description", "libelle", "marchand"), iM = col("montant", "amount", "cad$"), iC = col("compte", "account");
+  const iCat = col("categorie"), iSous = col("sous_categorie"), iG = col("groupe"), iS = col("seau"), iR = col("recurrent"), iT = col("type_recurrence");
+  let ordre = null; // "mj" = MM/JJ (RBC), "jm" = JJ/MM ; décidé sur tout le fichier
+  lignes.slice(1).forEach((l) => { const m = (decoupe(l)[iD] || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m && !ordre) { if (+m[1] > 12) ordre = "jm"; else if (+m[2] > 12) ordre = "mj"; } });
+  return lignes.slice(1).map((l) => {
+    const c = decoupe(l);
+    let d = c[iD] || "";
+    const m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) { const [mm, jj] = (ordre || "mj") === "mj" ? [m[1], m[2]] : [m[2], m[1]]; d = `${m[3]}-${mm.padStart(2, "0")}-${jj.padStart(2, "0")}`; }
+    return {
+      date: d.slice(0, 10), mois: d.slice(0, 7), compte: iC >= 0 ? c[iC] : "Compte importé",
+      description: c[iDesc] || "", montant: parseFloat(String(c[iM] || "0").replace(/\s/g, "").replace(",", ".")) || 0,
+      categorie: iCat >= 0 ? c[iCat] : "", sous_categorie: iSous >= 0 ? c[iSous] : "", groupe: iG >= 0 ? c[iG] : "",
+      seau: iS >= 0 ? c[iS] : "", recurrent: iR >= 0 ? c[iR] || null : null, type_recurrence: iT >= 0 ? c[iT] || null : null,
+    };
+  }).filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date));
+}
+
+/* ---------- Catégorisation : décisions d'abord, puis règles, sinon « Non catégorisé » ---------- */
+function categoriser(txs, regles) {
+  if (!regles) return txs.map((t) => (t.categorie ? t : { ...t, categorie: "Non catégorisé", sous_categorie: "À classer", groupe: t.montant < 0 ? "Dépense" : "Revenu", seau: "Argent comptant et autre" }));
+  const R = (regles.regles || []).map((r) => ({ ...r, rx: new RegExp(r.motif, "i") }));
+  const Dc = (regles.decisions || []).map((r) => ({ ...r, rx: new RegExp(r.motif, "i") }));
+  const postes = regles.grands_postes || {};
+  return txs.map((t) => {
+    if (t.categorie && t.groupe) return t;
+    let res = { categorie: "Non catégorisé", sous_categorie: "À classer", groupe: t.montant < 0 ? "Dépense" : "Revenu", recurrent: null, type_recurrence: null };
+    const r = R.find((x) => x.rx.test(t.description));
+    if (r) res = { categorie: r.categorie, sous_categorie: r.sous_categorie, groupe: r.groupe, recurrent: r.recurrent, type_recurrence: r.type_recurrence };
+    const d = Dc.find((x) => x.rx.test(t.description) && (!x.date || x.date === t.date) && (x.montant == null || Math.abs(Math.abs(t.montant) - Math.abs(x.montant)) < 0.01));
+    if (d) res = { ...res, categorie: d.categorie, sous_categorie: d.sous_categorie, groupe: d.groupe };
+    if (res.categorie === "Non catégorisé" && /^BMO [ÉE]pargne/.test(t.compte || "")) res = { ...res, categorie: "Virement", sous_categorie: "Épargne BMO (libellé illisible)", groupe: "Virement" };
+    const seau = res.groupe === "Dépense" ? postes[res.categorie] || "Argent comptant et autre" : "";
+    return { ...t, ...res, seau };
+  });
+}
+
+/* ---------- Le calcul du bilan (mêmes règles que le Bilan financier 2026) ---------- */
+function calculerBilan(txsIn, annee, dettesKhaira, regles) {
+  const txs = txsIn.filter((t) => t.date.startsWith(String(annee)));
+  const DEP = txs.filter((t) => t.groupe === "Dépense"), REV = txs.filter((t) => t.groupe === "Revenu"), EPA = txs.filter((t) => t.groupe === "Épargne");
+  const mois = [...new Set(txs.map((t) => t.mois))].sort(); const n = mois.length || 1;
+  const rev = somme(REV), dep = -somme(DEP), epa = -somme(EPA);
+  const salT = REV.filter((t) => t.categorie === "Salaire"), sal = somme(salT);
+  const parCat = groupePar(DEP, (t) => t.categorie);
+  const categories = Object.entries(parCat).map(([categorie, g]) => ({ categorie, grand_poste: g[0].seau, total: -somme(g), par_mois: -somme(g) / n, part: dep ? -somme(g) / dep : 0, nb: g.length })).sort((a, b) => b.total - a.total);
+  const grands_postes = {}; GRANDS_POSTES.forEach((p) => { grands_postes[p] = -somme(DEP.filter((t) => t.seau === p)); });
+  const revenus_par_source = {}; Object.entries(groupePar(REV, (t) => t.categorie)).forEach(([k, g]) => { revenus_par_source[k] = somme(g); });
+  const epargne_par_poste = {}; Object.entries(groupePar(EPA, (t) => t.sous_categorie || t.categorie)).forEach(([k, g]) => { epargne_par_poste[k] = -somme(g); });
+  const mensuel = mois.map((m) => ({ mois: m, revenus: somme(REV.filter((t) => t.mois === m)), cout_vie: -somme(DEP.filter((t) => t.mois === m)), epargne: -somme(EPA.filter((t) => t.mois === m)) }));
+  const recurrents = Object.entries(groupePar(txs.filter((t) => t.recurrent), (t) => t.recurrent)).map(([element, g]) => ({ element, type: g[0].type_recurrence, nb: g.length, total: -somme(g), par_mois: -somme(g) / n, dernier: g.map((t) => t.date).sort().pop() })).sort((a, b) => b.total - a.total);
+  const tot = (cat) => -somme(DEP.filter((t) => t.categorie === cat));
+  const cout = -somme(DEP.filter((t) => t.seau === "Coût de l'argent"));
+  const bnpl = txs.filter((t) => t.type_recurrence === "Versement");
+  const dettes = (dettesKhaira || []).filter((d) => d.taux > 0 || d.dansBudget).map((d) => ({ compte: d.nom, taux: d.taux, limite: d.limite || null, solde: d.solde }));
+  const b = {
+    version: 1, annee: +annee, periode: { du: txs.map((t) => t.date).sort()[0], au: txs.map((t) => t.date).sort().pop(), nb_mois: n },
+    profil: { paie_nette_mediane: Math.round(mediane(salT.map((t) => t.montant)) * 100) / 100, nb_paies: salT.length },
+    totaux: { revenus: rev, salaire: sal, cout_de_la_vie: dep, cout_de_la_vie_par_mois: dep / n, epargne_nette: epa, taux_epargne: rev ? (rev - dep) / rev : 0, ecart: rev - dep - epa, cout_de_la_dette: cout, interets: tot("Intérêts"), aide_famille: tot("Aide à la famille"), abonnements: tot("Abonnements"), argent_comptant: tot("Retraits d'argent"), versements_differes: -somme(bnpl), non_categorise: -somme(txs.filter((t) => t.categorie === "Non catégorisé")) },
+    revenus_par_source, epargne_par_poste, grands_postes, categories, mensuel, recurrents, dettes,
+    postes_souples: (regles && regles.postes_souples) || POSTES_SOUPLES_DEF,
+    nb_transactions: txs.length, calcule_le: new Date().toISOString().slice(0, 10),
+  };
+  return b;
+}
+
+/* ---------- Le moteur de recommandations ----------
+   Chaque règle regarde le bilan (et le profil Khaira) et renvoie un constat :
+   niveau Agir / Surveiller / Bon / Note, un titre, une valeur et une action.
+   Ce sont des constats et du calcul, pas des conseils de placement. */
+function recommandations(b, data, precedent) {
+  const T = b.totaux, out = [];
+  const add = (niveau, titre, valeur, texte) => out.push({ niveau, titre, valeur, texte });
+  const n = b.periode?.nb_mois || 12;
+  if (T.cout_de_la_vie > T.salaire) add("Agir", "Le coût de la vie dépasse le salaire", T.cout_de_la_vie - T.salaire, "Ce sont les autres entrées (cadeaux, allocations, impôt) qui ont comblé l’écart. Fixe un plan mensuel sous ton salaire net dans l’onglet Dépenses.");
+  else add("Bon", "Le salaire couvre le coût de la vie", T.salaire - T.cout_de_la_vie, "Garde cet écart et dirige-le vers la dette la plus chère.");
+  if (T.cout_de_la_dette > 0) add("Agir", "Ce que coûte la dette", T.cout_de_la_dette, `Intérêts, frais et assurance solde, soit environ ${fmt(T.cout_de_la_dette / n)} par mois qui ne remboursent rien.`);
+  // Les dettes du bilan (soldes réels) priment ; sinon celles de l'onglet Dettes
+  const dettes = (b.dettes && b.dettes.length
+    ? b.dettes.map((d) => ({ nom: d.compte, solde: +d.solde || 0, taux: +d.taux || 0, limite: +d.limite || 0 }))
+    : (data?.dettes || [])).filter((d) => d.solde > 0 && d.taux > 0);
+  const totalDette = dettes.reduce((s, d) => s + d.solde, 0);
+  if (totalDette > 0) {
+    const chere = [...dettes].sort((a, c) => c.taux - a.taux || c.solde - a.solde)[0];
+    add("Agir", "Dette totale à rembourser", totalDette, `La plus chère : ${chere.nom} à ${String(chere.taux).replace(".", ",")} %. C’est elle qui reçoit chaque dollar en plus des minimums.`);
+  }
+  const seuil = data?.seuilUtil || 30;
+  const hautes = dettes.filter((d) => d.limite > 0 && d.solde / d.limite > seuil / 100);
+  if (hautes.length) add("Surveiller", `Cartes au-dessus de ${seuil} % d’utilisation`, `${hautes.length} carte(s)`, hautes.map((d) => `${d.nom} : ${Math.round((d.solde / d.limite) * 100)} %`).join(" · "));
+  const placements = Object.entries(b.epargne_par_poste || {}).filter(([k]) => !/tontine/i.test(k)).reduce((s, [, v]) => s + v, 0);
+  if (placements > 0 && T.cout_de_la_dette > 0) add("Surveiller", "Épargner tout en empruntant", placements, "Placé pendant que les cartes coûtent plus de 20 %. Le REEE reste intéressant grâce aux subventions ; pour le reste, un conseiller financier autorisé peut t’aider à arbitrer.");
+  if (T.versements_differes > 0) add("Surveiller", "Paiements différés (Klarna, Afterpay, Affirm)", T.versements_differes, "Des achats étalés qui s’ajoutent aux cartes : à éviter tant qu’il reste de la dette.");
+  if (T.abonnements > 0) add("Surveiller", "Abonnements et applications", T.abonnements, `Environ ${fmt(T.abonnements / n)} par mois. Fais le tri une fois par trimestre.`);
+  const souples = (b.categories || []).filter((c) => (b.postes_souples || POSTES_SOUPLES_DEF).includes(c.categorie));
+  const quart = souples.reduce((s, c) => s + c.par_mois, 0) / 4;
+  if (quart > 0) add("Note", "Ce que libérerait une baisse d’un quart des postes souples", quart, `Par mois (${souples.slice(0, 3).map((c) => c.categorie).join(", ")}…), à envoyer sur la dette.`);
+  if (T.aide_famille > 0) add("Note", "Aide à la famille", T.aide_famille, `${Math.round((T.aide_famille / (T.cout_de_la_vie || 1)) * 100)} % du coût de la vie. Une enveloppe « Maman » fixe aide à la prévoir.`);
+  if (T.argent_comptant > 0) add("Note", "Argent comptant", T.argent_comptant, "Retiré en argent comptant : note où il va pour qu’il compte dans le budget.");
+  if (T.non_categorise > 0) add("Note", "Dépenses non catégorisées", T.non_categorise, "Ajoute une règle ou une décision pour ces marchands, puis recalcule.");
+  const urgence = (data?.enveloppes || []).find((e) => /urgence/i.test(e.nom));
+  if (urgence && urgence.solde < T.cout_de_la_vie_par_mois) add("Surveiller", "Fonds d’urgence sous un mois de dépenses", urgence.solde, `Un mois de coût de la vie vaut environ ${fmt(T.cout_de_la_vie_par_mois)}.`);
+  if (precedent) {
+    const d = T.cout_de_la_vie - precedent.totaux.cout_de_la_vie;
+    add(d > 0 ? "Surveiller" : "Bon", `Coût de la vie par rapport à ${precedent.annee}`, Math.abs(d), d > 0 ? "de plus que l’an dernier." : "de moins que l’an dernier.");
+    const e = T.cout_de_la_dette - precedent.totaux.cout_de_la_dette;
+    add(e > 0 ? "Agir" : "Bon", `Coût de la dette par rapport à ${precedent.annee}`, Math.abs(e), e > 0 ? "de plus en intérêts et frais." : "d’économisés en intérêts et frais.");
+  }
+  if (b.constats) b.constats.filter((c) => !out.some((o) => o.titre === c.titre)).forEach((c) => out.push(c));
+  const ordre = { Agir: 0, Surveiller: 1, Note: 2, Bon: 3 };
+  return out.sort((a, c) => ordre[a.niveau] - ordre[c.niveau]);
+}
+
+/* ---------- L'onglet ---------- */
+function BilanAnnuel({ data, maj }) {
+  const bilans = data.bilans || {};
+  const annees = Object.keys(bilans).sort();
+  const [annee, setAnnee] = useState(annees[annees.length - 1] || String(new Date().getFullYear()));
+  const [msg, setMsg] = useState("");
+  const b = bilans[annee];
+  const precedent = bilans[String(+annee - 1)];
+  const recos = useMemo(() => (b ? recommandations({ ...b, dettes: dettesBilanCompletees(b, data) }, data, precedent) : []), [b, data, precedent]);
+  const couleurNiveau = { Agir: C.clay, Surveiller: C.brass, Bon: C.emerald, Note: C.soft };
+
+  const importer = async (e) => {
+    const files = [...(e.target.files || [])];
+    let regles = data.regles, nouveaux = { ...bilans }, notes = [];
+    for (const f of files) {
+      const txt = await f.text();
+      try {
+        if (/\.json$/i.test(f.name)) {
+          const j = JSON.parse(txt);
+          if (j.regles) { regles = j; notes.push(`${j.regles.length} règles et ${(j.decisions || []).length} décisions`); continue; }
+          if (j.totaux && j.annee) { nouveaux[String(j.annee)] = j; notes.push(`bilan ${j.annee}`); continue; }
+          const txs = Array.isArray(j) ? j : j.transactions;
+          if (txs) {
+            const cat = categoriser(txs.map((t) => ({ ...t, mois: t.mois || t.date.slice(0, 7) })), regles);
+            [...new Set(cat.map((t) => t.date.slice(0, 4)))].forEach((a) => { nouveaux[a] = { ...(nouveaux[a] || {}), ...calculerBilan(cat, a, data.dettes, regles), constats: nouveaux[a]?.constats }; });
+            notes.push(`${txs.length} transactions`);
+          }
+        } else {
+          const cat = categoriser(lireCSV(txt), regles);
+          [...new Set(cat.map((t) => t.date.slice(0, 4)))].forEach((a) => { nouveaux[a] = calculerBilan(cat, a, data.dettes, regles); });
+          notes.push(`${cat.length} lignes de ${f.name}`);
+        }
+      } catch (err) { notes.push(`${f.name} n’a pas pu être lu`); }
+    }
+    maj({ bilans: nouveaux, regles });
+    const ks = Object.keys(nouveaux).sort(); if (ks.length) setAnnee(ks[ks.length - 1]);
+    setMsg(notes.length ? `Importé : ${notes.join(", ")}.` : "Aucun fichier reconnu.");
+    e.target.value = "";
+  };
+
+  // Met à jour les paramètres de Khaira avec les vrais chiffres du bilan, sans rien casser :
+  // les cartes existantes gardent leur nom, leur id, leurs jours de relevé et d'échéance (le journal y reste lié),
+  // un taux estimé par le bilan ne remplace jamais un taux connu, et chaque changement est montré avant d'être appliqué.
+  const appliquerAuProfil = () => {
+    if (!b) return;
+    const ajd = isoLocal();
+    const famille = familleDette;
+    const lignes = [];
+    let dettes = data.dettes.map((d) => ({ ...d }));
+    const vues = new Set();
+    (b.dettes || []).forEach((d) => {
+      const dateSolde = d.date_solde || ((d.source_solde || "").match(/\d{4}-\d{2}-\d{2}/) || [ajd])[0];
+      const ex = dettes.find((x) => x.dansBudget && !vues.has(x.id) && famille(x.nom) === famille(d.compte));
+      const estMarge = famille(d.compte) === "marge";
+      if (ex) {
+        vues.add(ex.id);
+        const taux = d.taux_estime && ex.taux > 0 ? ex.taux : d.taux;
+        const limite = d.limite || ex.limite || 0;
+        const ch = [];
+        if (Math.abs((ex.solde || 0) - d.solde) > 0.004) ch.push(`solde ${fmt(ex.solde)} → ${fmt(d.solde)}`);
+        if (limite !== ex.limite) ch.push(`limite ${fmt(ex.limite)} → ${fmt(limite)}`);
+        if (taux !== ex.taux) ch.push(`taux ${ex.taux} % → ${taux} %`);
+        if (d.taux_estime && ex.taux > 0 && d.taux !== ex.taux) ch.push(`taux ${ex.taux} % gardé (celui du bilan, ${d.taux} %, est estimé)`);
+        Object.assign(ex, { solde: d.solde, limite, taux, majLe: dateSolde });
+        if (!ex.minAuto && estMarge && !(ex.minimum > 0)) ex.minimum = Math.max(10, Math.round(d.solde * 0.02));
+        if (ch.length) lignes.push(`• ${ex.nom} : ${ch.join(", ")}`);
+      } else if (d.solde > 0) {
+        dettes.push({ id: uid(), nom: d.compte, solde: d.solde, limite: d.limite || 0, taux: d.taux,
+          minimum: estMarge ? Math.max(10, Math.round(d.solde * 0.02)) : minQuebec(d.solde), minAuto: !estMarge,
+          dansBudget: true, jourReleve: 0, jourEcheance: 0, majLe: dateSolde });
+        lignes.push(`• Nouvelle dette : ${d.compte} — ${fmt(d.solde)}${d.limite ? "" : " (limite inconnue)"}`);
+      }
+    });
+    const nonVues = dettes.filter((x) => x.dansBudget && x.solde > 0 && !vues.has(x.id) && !(b.dettes || []).some((d) => d.compte === x.nom));
+    // Placements, REEE et compte du fils : soldes réels du bilan
+    const saisi = (re) => (b.soldes_saisis || []).find((s) => re.test(s.compte));
+    const mvts = [];
+    let investissements = data.investissements.map((a) => ({ ...a }));
+    const majCompte = (a, solde) => {
+      if (Math.abs((a.solde || 0) - solde) < 0.005) return;
+      mvts.push({ id: uid(), date: ajd, compte: a.nom, type: "ajustement", delta: solde - (a.solde || 0), montant: Math.abs(solde - (a.solde || 0)), note: `solde du bilan ${b.annee}` });
+      lignes.push(`• ${a.nom} : ${fmt(a.solde)} → ${fmt(solde)}`);
+      a.solde = solde; a.depuis = ajd;
+    };
+    const celi = saisi(/^CELI\b/i), celiCompte = investissements.find((a) => /CELI/i.test(a.nom) && !/CELIAPP/i.test(a.nom));
+    if (celi && celiCompte) majCompte(celiCompte, celi.solde);
+    const et1 = saisi(/ET1|[ÉE]pargne Desjardins/i);
+    if (et1) {
+      let c = investissements.find((a) => /ET1|[ÉE]pargne Desjardins/i.test(a.nom));
+      const versement = Math.round(((b.recurrents || []).find((r) => /[ÉE]pargne Desjardins/i.test(r.element))?.par_mois || 0) / 10) * 10;
+      if (!c) { c = { id: uid(), nom: "Épargne Desjardins (ET1)", solde: 0, contribution: versement, freq: "mois", rendement: 2, zakatable: true, depuis: ajd }; investissements.push(c); lignes.push(`• Nouveau compte : Épargne Desjardins (ET1), ${fmt(versement)}/mois`); }
+      majCompte(c, et1.solde);
+    }
+    let fils = { ...data.fils, reee: { ...data.fils.reee }, compte: { ...(data.fils.compte || {}) } };
+    const reee = saisi(/REEE/i);
+    if (reee && Math.abs((fils.reee.solde || 0) - reee.solde) > 0.004) {
+      mvts.push({ id: uid(), date: ajd, compte: "REEE (mon fils)", type: "ajustement", delta: reee.solde - (fils.reee.solde || 0), montant: Math.abs(reee.solde - (fils.reee.solde || 0)), note: `solde du bilan ${b.annee}` });
+      lignes.push(`• REEE de ton fils : ${fmt(fils.reee.solde)} → ${fmt(reee.solde)}`);
+      fils.reee = { ...fils.reee, solde: reee.solde, depuis: ajd };
+    }
+    const cptFils = (b.soldes_fin_de_mois_releves || []).filter((s) => /fils/i.test(s.compte)).sort((x, y) => x.mois.localeCompare(y.mois)).pop();
+    if (cptFils && Math.abs((fils.compte.solde || 0) - cptFils.solde) > 0.004) { lignes.push(`• Compte Desjardins de ton fils : ${fmt(fils.compte.solde)} → ${fmt(cptFils.solde)}`); fils.compte = { ...fils.compte, solde: cptFils.solde }; }
+    const cats = (b.categories || []).map((c) => c.categorie).filter((c) => c !== "Non catégorisé");
+    const nouvellesCats = cats.filter((c) => !data.categories.includes(c));
+    if (nouvellesCats.length) lignes.push(`• ${nouvellesCats.length} catégorie(s) ajoutée(s) : ${nouvellesCats.join(", ")}`);
+    const totalBilan = (b.dettes || []).reduce((s, d) => s + (d.solde || 0), 0);
+    if (!lignes.length && !nonVues.length) { setMsg("Ton profil correspond déjà au bilan : rien à changer."); return; }
+    if (!window.confirm(`Appliquer le bilan ${b.annee} à ton profil ?\n\n${lignes.join("\n")}${nonVues.length ? `\n\nConservée(s) telle(s) quelle(s), absente(s) du bilan : ${nonVues.map((x) => x.nom).join(", ")}` : ""}`)) return;
+    const patch = {
+      dettes, investissements, fils,
+      categories: [...new Set([...data.categories, ...cats])],
+      detteInitiale: Math.max(data.detteInitiale || 0, totalBilan),
+      mvtInvest: [...mvts, ...(data.mvtInvest || [])].slice(0, 300),
+    };
+    const paie = b.profil?.paie_nette_mediane;
+    if (paie && Math.abs(paie - data.profil.paieNette) > 0.5 && window.confirm(`Paie nette : remplacer ${fmt2(data.profil.paieNette)} par ${fmt2(paie)} (médiane des ${b.profil.nb_paies || ""} paies de ${b.annee}) ?\n\nOK = la médiane de l’année · Annuler = garder le montant de ton dernier talon`)) patch.profil = { ...data.profil, paieNette: paie };
+    maj(patch);
+    setMsg(`Profil mis à jour avec le bilan ${b.annee} (${lignes.length} changement(s)).${nonVues.length ? ` Vérifie dans l’onglet Dettes : ${nonVues.map((x) => x.nom).join(", ")} n’apparai(ssen)t pas dans le bilan.` : ""} Les limites inconnues et les taux estimés sont à confirmer sur tes relevés.`);
+  };
+
+  if (!b)
+    return (
+      <Carte sur="Bilan annuel" titre="Aucun bilan pour l’instant">
+        <p className="kh-min">Importe <b>bilan_2026.json</b> (et <b>regles_categorisation.json</b> pour les années suivantes), ou un fichier de transactions.</p>
+        <label className="kh-btn kh-btn-plein" style={{ display: "inline-block", marginTop: 10 }}>Importer des fichiers<input type="file" multiple accept=".json,.csv" onChange={importer} style={{ display: "none" }} /></label>
+        {msg && <p className="kh-min">{msg}</p>}
+      </Carte>
+    );
+
+  const T = b.totaux;
+  const mensuel = (b.mensuel || []).map((m) => ({ ...m, label: labelMois(m.mois).split(" ")[0] }));
+  const postes = Object.entries(b.grands_postes || {}).filter(([, v]) => v > 0).map(([name, value]) => ({ name, value }));
+  const detteMois = Object.entries(b.dette_bmo_fin_de_mois || {}).map(([m, v]) => ({ label: labelMois(m).split(" ")[0], dette: v }));
+
+  return (
+    <>
+      <Carte sur="Bilan annuel" titre={`Mon année ${annee}${b.periode ? ` · du ${dateLisible(b.periode.du)} au ${dateLisible(b.periode.au)}` : ""}`}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          {annees.map((a) => <button key={a} className={`kh-btn ${a === annee ? "kh-btn-plein" : ""}`} onClick={() => setAnnee(a)}>{a}</button>)}
+          <label className="kh-btn">Importer<input type="file" multiple accept=".json,.csv" onChange={importer} style={{ display: "none" }} /></label>
+          <button className="kh-btn" onClick={appliquerAuProfil}>Appliquer au profil Khaira</button>
+          <button className="kh-btn" onClick={() => { const blob = new Blob([JSON.stringify(b, null, 1)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `bilan_${annee}.json`; a.click(); }}>Exporter</button>
+        </div>
+        {msg && <p className="kh-min" style={{ marginTop: 8 }}>{msg}</p>}
+      </Carte>
+
+      <div className="kh-grille-4">
+        <Carte sur="Revenus"><div className="kh-big">{fmt(T.revenus)}</div><div className="kh-min">dont salaire {fmt(T.salaire)}</div></Carte>
+        <Carte sur="Coût de la vie"><div className="kh-big">{fmt(T.cout_de_la_vie)}</div><div className="kh-min">{fmt(T.cout_de_la_vie_par_mois)} par mois</div></Carte>
+        <Carte sur="Taux d’épargne"><div className="kh-big" style={{ color: T.taux_epargne >= 0.1 ? C.emerald : C.brass }}>{Math.round(T.taux_epargne * 100)} %</div><div className="kh-min">épargne nette {fmt(T.epargne_nette)}</div></Carte>
+        <Carte sur="Coût de la dette"><div className="kh-big" style={{ color: C.clay }}>{fmt(T.cout_de_la_dette)}</div><div className="kh-min">dont intérêts {fmt(T.interets)}</div></Carte>
+      </div>
+
+      <Carte sur="Ce que l’année dit" titre="Recommandations">
+        <div className="kh-conseils">
+          {recos.map((r, i) => (
+            <div key={i} className="kh-conseil" style={{ borderLeftColor: couleurNiveau[r.niveau] || C.soft }}>
+              <b>{r.niveau} · {r.titre} : {typeof r.valeur === "number" ? fmt(r.valeur) : r.valeur}</b>
+              <p>{r.texte}</p>
+            </div>
+          ))}
+        </div>
+        <p className="kh-min" style={{ marginTop: 10 }}>Des constats et du calcul, pas des conseils de placement. Pour une stratégie, un conseiller financier autorisé peut t’aider.</p>
+      </Carte>
+
+      <Carte sur="Mois par mois" titre="Revenus, coût de la vie et épargne">
+        <ResponsiveContainer width="100%" height={260}>
+          <BarChart data={mensuel}>
+            <CartesianGrid stroke={C.line} vertical={false} />
+            <XAxis dataKey="label" tick={{ fontSize: 12, fill: C.soft }} />
+            <YAxis tick={{ fontSize: 12, fill: C.soft }} tickFormatter={(v) => `${Math.round(v / 1000)} k`} />
+            <Tooltip content={<TooltipArgent />} />
+            <Legend />
+            <Bar dataKey="revenus" name="Revenus" fill={C.emerald} radius={[3, 3, 0, 0]} />
+            <Bar dataKey="cout_vie" name="Coût de la vie" fill={C.brass} radius={[3, 3, 0, 0]} />
+            <Bar dataKey="epargne" name="Épargne" fill="#7BA893" radius={[3, 3, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </Carte>
+
+      <div className="kh-grille-2" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16 }}>
+        <Carte sur="Où va l’argent" titre="Grands postes">
+          <ResponsiveContainer width="100%" height={240}>
+            <PieChart>
+              <Pie data={postes} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={2}>
+                {postes.map((p, i) => <Cell key={p.name} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+              </Pie>
+              <Tooltip content={<TooltipArgent />} /><Legend />
+            </PieChart>
+          </ResponsiveContainer>
+        </Carte>
+        <Carte sur="Les plus grosses catégories" titre="Top 10">
+          <div className="kh-tableau">
+            {(b.categories || []).slice(0, 10).map((c) => (
+              <div key={c.categorie} style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 10, alignItems: "center" }}>
+                <span>{c.categorie}<div className="kh-min">{c.grand_poste}</div></span>
+                <span className="kh-min">{fmt(c.par_mois)}/mois</span>
+                <b>{fmt(c.total)}</b>
+              </div>
+            ))}
+          </div>
+        </Carte>
+      </div>
+
+      {detteMois.length > 0 && (
+        <Carte sur="Dette" titre="Marge et cartes BMO en fin de mois">
+          <ResponsiveContainer width="100%" height={220}>
+            <AreaChart data={detteMois}>
+              <CartesianGrid stroke={C.line} vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 12, fill: C.soft }} />
+              <YAxis tick={{ fontSize: 12, fill: C.soft }} tickFormatter={(v) => `${Math.round(v / 1000)} k`} />
+              <Tooltip content={<TooltipArgent />} />
+              <Area dataKey="dette" name="Dette" stroke={C.clay} fill={C.claySoft} strokeWidth={2} />
+            </AreaChart>
+          </ResponsiveContainer>
+        </Carte>
+      )}
+
+      <Carte sur="Ce qui revient" titre="Paiements récurrents">
+        <div className="kh-tableau">
+          {(b.recurrents || []).slice(0, 15).map((r) => (
+            <div key={r.element} style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 10 }}>
+              <span>{r.element} <span className="kh-min">· {r.type} · {r.nb} fois · dernier {dateLisible(r.dernier)}</span></span>
+              <span className="kh-min">{fmt(r.par_mois)}/mois</span><b>{fmt(r.total)}</b>
+            </div>
+          ))}
+        </div>
+      </Carte>
+
+      {precedent && (
+        <Carte sur="Comparaison" titre={`${annee} contre ${precedent.annee}`}>
+          <div className="kh-tableau">
+            {[["Revenus", "revenus"], ["Salaire", "salaire"], ["Coût de la vie", "cout_de_la_vie"], ["Épargne nette", "epargne_nette"], ["Coût de la dette", "cout_de_la_dette"], ["Aide à la famille", "aide_famille"], ["Abonnements", "abonnements"]].map(([l, k]) => {
+              const d = (T[k] || 0) - (precedent.totaux[k] || 0);
+              return <div key={k} style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto", gap: 12 }}><span>{l}</span><span className="kh-min">{fmt(precedent.totaux[k])}</span><b>{fmt(T[k])}</b><span style={{ color: d > 0 ? C.brass : C.emerald }}>{d > 0 ? "+" : ""}{fmt(d)}</span></div>;
+            })}
+          </div>
+        </Carte>
+      )}
+    </>
+  );
+}
+
 /* ================= APPLICATION ================= */
 function KhairaFinances() {
   const [data, setData] = useState(DEFAUT);
@@ -346,6 +749,9 @@ function KhairaFinances() {
   const [moisVue, setMoisVue] = useState(moisKey());
   const [saveState, setSaveState] = useState("ok");
   const [verrou, setVerrou] = useState(false);
+  // La clé API reste sur cet appareil : elle n'entre jamais dans les données synchronisées ni dans les sauvegardes
+  const [cleApi, setCleApiEtat] = useState(() => { try { return localStorage.getItem("kh-cle-api") || ""; } catch (e) { return ""; } });
+  const setCleApi = (v) => { setCleApiEtat(v); try { if (v) localStorage.setItem("kh-cle-api", v); else localStorage.removeItem("kh-cle-api"); } catch (e) {} };
   const [pinSaisi, setPinSaisi] = useState("");
 
   useEffect(() => {
@@ -370,7 +776,11 @@ function KhairaFinances() {
             freq: (a.nom || "").toUpperCase().includes("REER") && a.freq === "paie" ? "preleve" : a.freq,
           }));
           const filsMig = { ...DEFAUT.fils, ...parsed.fils, reee: { ...DEFAUT.fils.reee, depuis: isoLocal(), ...(parsed.fils && parsed.fils.reee ? parsed.fils.reee : {}) } };
-          setData({ ...DEFAUT, ...parsed, dettes: dettesMig, investissements: investMig, profil: { ...DEFAUT.profil, ...parsed.profil }, fils: filsMig, regime: { ...DEFAUT.regime, ...parsed.regime }, zakat: { ...DEFAUT.zakat, ...parsed.zakat }, fiscal: { ...DEFAUT.fiscal, ...parsed.fiscal }, tontine: { ...DEFAUT.tontine, ...(parsed.tontine || {}) } });
+          if (parsed.profil && parsed.profil.cleApi) {
+            try { if (!localStorage.getItem("kh-cle-api")) { localStorage.setItem("kh-cle-api", parsed.profil.cleApi); setCleApiEtat(parsed.profil.cleApi); } } catch (e) {}
+            delete parsed.profil.cleApi; // retirée des données synchronisées
+          }
+          setData({ ...DEFAUT, ...parsed, dettes: dettesMig, investissements: investMig, profil: { ...DEFAUT.profil, ...parsed.profil }, fils: filsMig, regime: { ...DEFAUT.regime, ...parsed.regime }, zakat: { ...DEFAUT.zakat, ...parsed.zakat }, fiscal: { ...DEFAUT.fiscal, ...parsed.fiscal }, bilans: parsed.bilans || {}, regles: parsed.regles || null, tontine: { ...DEFAUT.tontine, ...(parsed.tontine || {}) } });
           if (parsed?.profil?.pin) setVerrou(true);
         }
       } catch (e) { /* première visite */ }
@@ -441,7 +851,7 @@ function KhairaFinances() {
 
   const depensesMois = useMemo(
     () => data.depenses.filter((t) => t.date?.startsWith(moisKey())),
-    [data.depenses]
+    [data.depenses, moisKey()]
   );
   const totalDepensesMois = depensesMois.reduce((s, t) => s + t.montant, 0);
   const depensesCarteMois = depensesMois.filter((t) => t.carte).reduce((s, t) => s + t.montant, 0);
@@ -452,7 +862,7 @@ function KhairaFinances() {
     const m = {};
     (data.mouvements || []).filter((mv) => mv.type === "paiement" && mv.date?.startsWith(moisKey())).forEach((mv) => { m[mv.detteNom] = (m[mv.detteNom] || 0) + mv.montant; });
     return m;
-  }, [data.mouvements]);
+  }, [data.mouvements, moisKey()]);
   const depCatCourant = useMemo(() => {
     const m = {};
     depensesMois.forEach((t) => { m[t.categorie] = (m[t.categorie] || 0) + t.montant; });
@@ -557,9 +967,11 @@ function KhairaFinances() {
         const k = N.includes("CELIAPP") ? "cotiseCeliapp" : N.includes("CELI") ? "cotiseCeli" : N.includes("REER") ? "cotiseReer" : null;
         if (k) fiscal = { ...(d.fiscal || {}), [k]: ((d.fiscal || {})[k] || 0) + Math.abs(delta) };
       }
+      // Un ajustement « marché » reprend le solde exact du relevé : il inclut déjà les dépôts passés
+      const dep = type === "ajustement" ? { depuis: today } : {};
       if (cible.genre === "reee")
-        return { ...d, mvtInvest: mvts, fiscal, fils: { ...d.fils, reee: { ...d.fils.reee, solde: Math.max(0, (d.fils.reee.solde || 0) + delta) } } };
-      return { ...d, mvtInvest: mvts, fiscal, investissements: d.investissements.map((a) => (a.id === cible.id ? { ...a, solde: Math.max(0, a.solde + delta) } : a)) };
+        return { ...d, mvtInvest: mvts, fiscal, fils: { ...d.fils, reee: { ...d.fils.reee, ...dep, solde: Math.max(0, (d.fils.reee.solde || 0) + delta) } } };
+      return { ...d, mvtInvest: mvts, fiscal, investissements: d.investissements.map((a) => (a.id === cible.id ? { ...a, ...dep, solde: Math.max(0, a.solde + delta) } : a)) };
     });
   };
 
@@ -635,6 +1047,10 @@ function KhairaFinances() {
   );
   const contributionsEnveloppes = data.enveloppes.reduce((s, e) => s + (e.mensuel || 0), 0);
   const reeeMensuel = (data.fils.reee.contribution || 0) * 2;
+  const reeeAnnuel = reeeMensuel * 12;
+  const subventionScee = Math.min(reeeAnnuel * 0.2, 500);
+  const subventionIqee = Math.min(reeeAnnuel * 0.1, 250);
+  const subventionsReee = subventionScee + subventionIqee;
 
   const dettesActives = data.dettes.filter((d) => d.solde > 0);
   const sim = useMemo(
@@ -689,12 +1105,18 @@ function KhairaFinances() {
     const pts = [];
     for (let m = 0; m <= 12; m++) {
       const dette_m = sim.serie[Math.min(m, sim.serie.length - 1)]?.total ?? 0;
-      const deduc = zk.deduireDettes === "total" ? dette_m : zk.deduireDettes === "12mois" ? Math.min(dette_m, mensualitesDettes * 12) : 0;
+      const limite = new Date(); limite.setDate(1); limite.setMonth(limite.getMonth() + m);
+      const isoM = isoLocal(limite);
+      // Ce qui restera à verser après cette date (on suppose les cotisations d'ici là payées)
+      const resteTontineM = tontineCal.filter((x) => x.iso > isoM).reduce((s, x) => s + x.montant, 0);
+      const recusApresM = (tn.recus || []).filter((r) => r.date > isoM).reduce((s, r) => s + (r.montant || 0), 0);
+      const oblTontineM = tn.actif !== false && zk.deduireDettes !== "aucune" ? Math.max(0, resteTontineM - recusApresM) : 0;
+      const deduc = (zk.deduireDettes === "total" ? dette_m : zk.deduireDettes === "12mois" ? Math.min(dette_m, mensualitesDettes * 12) : 0) + oblTontineM;
       const base = Math.max(0, actifsZakat + m * contribZakatMens - deduc);
       pts.push({ mois: m === 0 ? "auj." : dateDansNMois(m).split(" ")[0], "Zakat estimée": base >= nisab ? Math.round(base * 0.025) : 0, Nisab: Math.round(nisab * 0.025) });
     }
     return pts;
-  }, [actifsZakat, contribZakatMens, sim, zk.deduireDettes, mensualitesDettes, nisab]);
+  }, [actifsZakat, contribZakatMens, sim, zk.deduireDettes, mensualitesDettes, nisab, tontineCal, data.tontine]);
   const zakatAuHawl = joursAvantHawl != null
     ? zakatProjection[Math.min(12, Math.max(0, Math.round(joursAvantHawl / 30.44)))]?.["Zakat estimée"] ?? montantZakat
     : null;
@@ -746,10 +1168,29 @@ function KhairaFinances() {
       if (((diff % 14) + 14) % 14 === 0) n++;
     }
     return n;
-  }, [data.profil.prochainePaie]);
+  }, [data.profil.prochainePaie, moisKey()]);
 
   /* ----- conseils dynamiques ----- */
+  const tauxMaxCarte = Math.max(0, ...data.dettes.filter((d) => estCarteCredit(d) && d.solde > 0).map((d) => d.taux || 0));
+  const margeLibre = data.dettes
+    .filter((d) => d.dansBudget && !estCarteCredit(d) && d.limite > 0 && d.taux > 0 && d.taux < tauxMaxCarte - 3)
+    .map((d) => ({ ...d, place: d.limite - d.solde }))
+    .filter((d) => d.place >= 500)
+    .sort((a, b) => a.taux - b.taux)[0];
+  const conseilMarge = margeLibre
+    ? `, ou transférer jusqu’à ${fmt(margeLibre.place)} de la carte à ${String(tauxMaxCarte).replace(".", ",")} % vers ta ${margeLibre.nom} à ${String(margeLibre.taux).replace(".", ",")} % (même dette, moins d’intérêts — sans réutiliser la carte ensuite)`
+    : "";
+  const anneesBilan = Object.keys(data.bilans || {}).sort();
+  const dernierBilan = anneesBilan.length ? data.bilans[anneesBilan[anneesBilan.length - 1]] : null;
+  const recosBilan = useMemo(() => {
+    if (!dernierBilan) return [];
+    const prec = (data.bilans || {})[String(+dernierBilan.annee - 1)];
+    // dettes: [] → les dettes de l'onglet Dettes (réalité du jour) remplacent la photo du bilan ; constats figés exclus
+    return recommandations({ ...dernierBilan, dettes: [], constats: [] }, data, prec)
+      .filter((r) => r.niveau === "Agir" && !/Dette totale/.test(r.titre)).slice(0, 3);
+  }, [dernierBilan, data.dettes, data.enveloppes, data.seuilUtil]);
   const conseils = [];
+  recosBilan.forEach((r) => conseils.push({ t: `Bilan ${dernierBilan.annee} · ${r.titre} : ${typeof r.valeur === "number" ? fmt(r.valeur) : r.valeur}`, d: r.texte, c: C.clay }));
   if (soldesPerimes.length)
     conseils.push({ t: `${soldesPerimes.length} solde(s) à reporter depuis tes relevés`, d: soldesPerimes.map((d) => `${d.nom} (relevé du ${dernierReleveIso(d.jourReleve).slice(8)}/${dernierReleveIso(d.jourReleve).slice(5, 7)})`).join(" · ") + ". Tant que ces soldes datent d’avant le relevé, le plan, les minimums et l’analyse travaillent sur d’anciens chiffres.", c: C.clay });
   if (paiesCeMois >= 3)
@@ -768,7 +1209,7 @@ function KhairaFinances() {
   if (detteTotale > 0)
     conseils.push({ t: "Libération des dettes en vue", d: `Avec ${fmt(data.budgetCartes)}/mois sur les cartes, tu es libérée en ${sim.nbMois} mois — ${dateDansNMois(sim.nbMois)}${sim.moisSousSeuil ? `, et toutes tes cartes passent sous ${data.seuilUtil} % dès le mois ${sim.moisSousSeuil}` : ""}. Économie vs minimums seuls : ${fmt(Math.max(0, simMin.totalInterets - sim.totalInterets))} d’intérêts.`, c: C.emerald });
   if (detteTotale > 0 && isFinite(budgetObjectif) && budgetObjectif > data.budgetCartes)
-    conseils.push({ t: `Objectif ${data.objectifMois} mois : il manque ${fmt(budgetObjectif - data.budgetCartes)}/mois`, d: `Pour être libérée en ${data.objectifMois} mois, il faut ${fmt(budgetObjectif)}/mois. Options : monter le budget, ou transférer les soldes des cartes à ~20 % vers ta marge à 9,45 % si elle a de la place — même dette, moitié moins d’intérêts.`, c: C.clay });
+    conseils.push({ t: `Objectif ${data.objectifMois} mois : il manque ${fmt(budgetObjectif - data.budgetCartes)}/mois`, d: `Pour être libérée en ${data.objectifMois} mois, il faut ${fmt(budgetObjectif)}/mois. Options : monter le budget${conseilMarge}, ou envoyer tes rentrées exceptionnelles (mois à 3 paies, tontine, retour d’impôt) sur les dettes.`, c: C.clay });
   if (utilisationGlobale > data.seuilUtil)
     conseils.push({ t: `Utilisation du crédit : ${Math.round(utilisationGlobale)} %`, d: `Ta cote respire quand chaque carte passe sous ${data.seuilUtil} %. Le plan du mois s’en occupe automatiquement — les bureaux de crédit le verront en 1 à 2 cycles de relevés.`, c: C.brass });
   if (totalDepensesMois > revenuMensuel * 0.55)
@@ -782,7 +1223,7 @@ function KhairaFinances() {
   if (depassements.length)
     conseils.push({ t: `${depassements.length} plafond(s) dépassé(s) ce mois-ci`, d: depassements.map(([c, p]) => `${c} : ${fmt(depCatCourant[c])} sur ${fmt(p)}`).join(" · ") + ". Ajuste le tir ou le plafond dans l’onglet Dépenses.", c: C.clay });
   if (aRembourserTotal > 0)
-    conseils.push({ t: `Rembourse-toi ${fmt(aRembourserTotal)} depuis le compte de ton fils`, d: `${aRembourser.length} dépense(s) pour lui payée(s) avec ta carte de crédit. Vire le montant de son compte Desjardins vers ta carte, puis coche « Remboursé » dans l’onglet Mon fils — sinon c’est toi qui paies 22 % d’intérêts sur ses dépenses.`, c: C.brass });
+    conseils.push({ t: `Rembourse-toi ${fmt(aRembourserTotal)} depuis le compte de ton fils`, d: `${aRembourser.length} dépense(s) pour lui payée(s) avec ta carte de crédit. Vire le montant de son compte Desjardins vers ta carte, puis coche « Remboursé » dans l’onglet Mon fils — sinon c’est toi qui paies jusqu’à ${String(tauxMaxCarte || 20).replace(".", ",")} % d’intérêts sur ses dépenses.`, c: C.brass });
   {
     const _mn = new Date().getMonth();
     if ((_mn === 10 || _mn === 11) && (fiscal.droitsReer || 0) > (fiscal.cotiseReer || 0))
@@ -906,21 +1347,22 @@ function KhairaFinances() {
       }
       // Cartes : paiement principal avant le relevé (cote + intérêts) et minimum 3 jours avant l'échéance (sécurité)
       data.dettes.filter((dt) => dt.dansBudget && dt.solde > 0).forEach((dt) => {
+        // Le plan du mois = minimum (payé avant l'échéance) + extra (payé avant le relevé) : jamais le minimum deux fois
         const plan = sim.planMois1?.[dt.id] || dt.minimum || 0;
-        if (dt.jourReleve > 0) {
-          const cible = new Date(d); cible.setDate(cible.getDate() + 3);
-          if (cible.getDate() === dt.jourReleve)
-            push(`🎯 Paiement principal ${dt.nom} — avant le relevé du ${dt.jourReleve}`, -plan, "carte", dt.id);
-        }
+        const minimum = Math.min(plan, dt.minimum || 0);
+        const dansTroisJours = new Date(d); dansTroisJours.setDate(dansTroisJours.getDate() + 3);
         if (dt.jourReleve > 0 && dt.jourEcheance > 0) {
-          const cibleE = new Date(d); cibleE.setDate(cibleE.getDate() + 3);
-          if (cibleE.getDate() === dt.jourEcheance)
-            push(`⏰ Payer le minimum ${dt.nom} — échéance dans 3 jours (le ${dt.jourEcheance})`, -(dt.minimum || 0), "echeance", dt.id);
-        }
-        if (dt.jourReleve <= 0 && dt.jourEcheance > 0) {
-          const cibleF = new Date(d); cibleF.setDate(cibleF.getDate() + 3);
-          if (cibleF.getDate() === dt.jourEcheance)
-            push(`Payer ${dt.nom} — avant l’échéance du ${dt.jourEcheance}`, -plan, "carte", dt.id);
+          const extra = plan - minimum;
+          if (extra > 0.5 && memeJourDuMois(dansTroisJours, dt.jourReleve))
+            push(`🎯 Paiement principal ${dt.nom} (en plus du minimum) — avant le relevé du ${dansTroisJours.getDate()}`, -extra, "carte", dt.id);
+          if (minimum > 0 && memeJourDuMois(dansTroisJours, dt.jourEcheance))
+            push(`⏰ Payer le minimum ${dt.nom} — échéance dans 3 jours (le ${dansTroisJours.getDate()})`, -minimum, "echeance", dt.id);
+        } else if (dt.jourReleve > 0) {
+          if (memeJourDuMois(dansTroisJours, dt.jourReleve))
+            push(`🎯 Paiement du mois ${dt.nom} — avant le relevé du ${dansTroisJours.getDate()}`, -plan, "carte", dt.id);
+        } else if (dt.jourEcheance > 0) {
+          if (memeJourDuMois(dansTroisJours, dt.jourEcheance))
+            push(`Payer ${dt.nom} — avant l’échéance du ${dansTroisJours.getDate()}`, -plan, "carte", dt.id);
         }
       });
       // Tontine : cotisation chaque dimanche, main reçue aux dates prévues
@@ -946,77 +1388,17 @@ function KhairaFinances() {
       if ((jour === 2 || jour === 16) && data.fils.reee.contribution > 0) push("Versement REEE de mon fils", -data.fils.reee.contribution, "invest");
     }
     return evts;
-  }, [data.profil.prochainePaie, data.profil.paieNette, data.dettes, data.investissements, data.fils, sim, contributionsEnveloppes, tontineCal, data.tontine]);
+  }, [data.profil.prochainePaie, data.profil.paieNette, data.dettes, data.investissements, data.fils, sim, contributionsEnveloppes, tontineCal, data.tontine, data.fiscal, isoLocal()]);
+
+  // Une case de l'Agenda est « faite » : pour la tontine, la vérité est le calendrier de l'onglet Tontine
+  const estFait = (e) => (e.type === "tontine" ? !!((tn.versements || {})[e.iso]) : !!(data.faits || {})[e.cle]);
 
   const toggleFait = (e) => {
-    const dejaFait = !!(data.faits || {})[e.cle];
-    // Cocher un paiement de dette → proposer de l'enregistrer dans l'onglet Dettes
-    if (!dejaFait && e.detteId && e.montant < 0 && (e.type === "carte" || e.type === "echeance" || e.type === "dette")) {
-      const dette = data.dettes.find((x) => x.id === e.detteId);
-      if (dette && window.confirm(`Enregistrer ce paiement de ${fmt(Math.abs(e.montant))} sur « ${dette.nom} » ?\nLe solde sera réduit et le mouvement apparaîtra dans l’onglet Dettes.`)) {
-        setData((d) => ({
-          ...d,
-          faits: { ...(d.faits || {}), [e.cle]: true },
-          dettes: d.dettes.map((x) => (x.id === e.detteId ? { ...x, solde: Math.max(0, x.solde - Math.abs(e.montant)) } : x)),
-          mouvements: [{ id: uid(), date: isoLocal(), detteNom: dette.nom, type: "paiement", montant: Math.abs(e.montant) }, ...(d.mouvements || [])].slice(0, 300),
-        }));
-        return;
-      }
-    }
-    // Cocher les virements enveloppes → chaque enveloppe reçoit son mensuel
-    if (!dejaFait && e.type === "enveloppe") {
-      if (window.confirm(`Enregistrer ces virements ?\nChaque enveloppe recevra son montant mensuel (total ${fmt(Math.abs(e.montant))}).`)) {
-        setData((d) => ({
-          ...d,
-          faits: { ...(d.faits || {}), [e.cle]: true },
-          enveloppes: d.enveloppes.map((en) => ({ ...en, solde: (en.solde || 0) + (en.mensuel || 0) })),
-        }));
-        return;
-      }
-    }
-    // Cocher un virement de placement ou de REEE → le solde du compte monte, les compteurs fiscaux aussi
-    if (!dejaFait && e.type === "invest" && e.montant != null && e.montant < 0) {
-      const m = Math.abs(e.montant);
-      if (e.titre.includes("REEE")) {
-        if (data.fils.reee.depuis && e.iso <= data.fils.reee.depuis) { maj({ faits: { ...(data.faits || {}), [e.cle]: true } }); return; }
-        if (window.confirm(`Ajouter ${fmt(m)} au solde du REEE de ton fils ?`)) {
-          setData((d) => ({ ...d, faits: { ...(d.faits || {}), [e.cle]: true }, fils: { ...d.fils, reee: { ...d.fils.reee, solde: (d.fils.reee.solde || 0) + m, depuis: e.iso } } }));
-          return;
-        }
-      } else if (e.titre.startsWith("Virement → ")) {
-        const nomC = e.titre.replace("Virement → ", "");
-        const compte = data.investissements.find((a) => a.nom === nomC);
-        if (compte && compte.depuis && e.iso <= compte.depuis) { maj({ faits: { ...(data.faits || {}), [e.cle]: true } }); return; }
-        if (compte && window.confirm(`Ajouter ${fmt(m)} au solde de « ${compte.nom} » ?\nTes compteurs de droits de cotisation suivront aussi.`)) {
-          const N = nomC.toUpperCase();
-          const fk = N.includes("CELIAPP") ? "cotiseCeliapp" : N.includes("CELI") ? "cotiseCeli" : N.includes("REER") ? "cotiseReer" : null;
-          setData((d) => ({
-            ...d,
-            faits: { ...(d.faits || {}), [e.cle]: true },
-            investissements: d.investissements.map((a) => (a.id === compte.id ? { ...a, solde: a.solde + m, depuis: e.iso } : a)),
-            fiscal: fk ? { ...(d.fiscal || {}), [fk]: ((d.fiscal || {})[fk] || 0) + m } : d.fiscal,
-            mvtInvest: [{ id: uid(), date: e.iso, compte: compte.nom, type: "depot", delta: m, montant: m, note: "via Agenda" }, ...(d.mvtInvest || [])].slice(0, 300),
-          }));
-          return;
-        }
-      } else if (e.titre.includes("prélevé auto")) {
-        const compte = data.investissements.find((a) => e.titre.startsWith(a.nom));
-        if (compte && compte.depuis && e.iso <= compte.depuis) { maj({ faits: { ...(data.faits || {}), [e.cle]: true } }); return; }
-        if (compte && window.confirm(`Confirmer le prélèvement de ${fmt(m)} sur ta paie ?\nLe solde de « ${compte.nom} » montera d’autant.`)) {
-          const N = compte.nom.toUpperCase();
-          const fk = N.includes("CELIAPP") ? "cotiseCeliapp" : N.includes("CELI") ? "cotiseCeli" : N.includes("REER") ? "cotiseReer" : null;
-          setData((d) => ({
-            ...d,
-            faits: { ...(d.faits || {}), [e.cle]: true },
-            investissements: d.investissements.map((a) => (a.id === compte.id ? { ...a, solde: a.solde + m, depuis: e.iso } : a)),
-            fiscal: fk ? { ...(d.fiscal || {}), [fk]: ((d.fiscal || {})[fk] || 0) + m } : d.fiscal,
-            mvtInvest: [{ id: uid(), date: e.iso, compte: compte.nom, type: "depot", delta: m, montant: m, note: "prélevé sur la paie" }, ...(d.mvtInvest || [])].slice(0, 300),
-          }));
-          return;
-        }
-      }
-    }
-    // Cocher une cotisation de tontine → marquée versée dans l'onglet Tontine
+    const dejaFait = estFait(e);
+    const sansEffet = (d) => Object.fromEntries(Object.entries(d.effetsAgenda || {}).filter(([k]) => k !== e.cle));
+    const marquer = (d, effet) => ({ faits: { ...(d.faits || {}), [e.cle]: true }, effetsAgenda: { ...(d.effetsAgenda || {}), [e.cle]: effet } });
+
+    // Tontine : cocher / décocher = verser / annuler la cotisation de ce dimanche
     if (e.type === "tontine") {
       setData((d) => ({
         ...d,
@@ -1025,18 +1407,95 @@ function KhairaFinances() {
       }));
       return;
     }
-    // Cocher une entrée de mon fils (pension, allocations) → créditer son compte Desjardins
-    if (!dejaFait && e.type === "fils" && e.montant > 0) {
+
+    // Décocher une action qui a modifié des soldes → proposer de tout remettre comme avant
+    const effet = (data.effetsAgenda || {})[e.cle];
+    if (dejaFait && effet) {
+      const annuler = window.confirm("Annuler cette action et remettre les soldes comme avant ?\n(Annuler = seulement décocher la case)");
+      setData((d) => {
+        const ef = (d.effetsAgenda || {})[e.cle] || {};
+        const n = { ...d, faits: { ...(d.faits || {}), [e.cle]: false }, effetsAgenda: sansEffet(d) };
+        if (!annuler) return n;
+        if (ef.dettes) n.dettes = d.dettes.map((x) => (ef.dettes[x.id] != null ? { ...x, solde: Math.max(0, x.solde - ef.dettes[x.id]) } : x));
+        if (ef.mouvementId) n.mouvements = (d.mouvements || []).filter((m) => m.id !== ef.mouvementId);
+        if (ef.env) n.enveloppes = d.enveloppes.map((x) => (ef.env[x.id] != null ? { ...x, solde: Math.max(0, (x.solde || 0) - ef.env[x.id]) } : x));
+        if (ef.invest) n.investissements = d.investissements.map((a) => (a.id === ef.invest.id ? { ...a, solde: Math.max(0, a.solde - ef.invest.delta), depuis: ef.invest.prevDepuis } : a));
+        if (ef.fiscalCle) n.fiscal = { ...(d.fiscal || {}), [ef.fiscalCle]: Math.max(0, ((d.fiscal || {})[ef.fiscalCle] || 0) - ef.fiscalDelta) };
+        if (ef.mvtInvestId) n.mvtInvest = (d.mvtInvest || []).filter((m) => m.id !== ef.mvtInvestId);
+        if (ef.reee) n.fils = { ...d.fils, reee: { ...d.fils.reee, solde: Math.max(0, (d.fils.reee.solde || 0) - ef.reee.delta), depuis: ef.reee.prevDepuis } };
+        if (ef.filsCompte) { const f = n.fils || d.fils; n.fils = { ...f, compte: { ...(f.compte || {}), solde: ((f.compte || {}).solde || 0) - ef.filsCompte } }; }
+        return n;
+      });
+      return;
+    }
+    if (dejaFait) { maj({ faits: { ...(data.faits || {}), [e.cle]: false } }); return; }
+
+    // Paiement d'une dette → solde réduit + mouvement au journal
+    if (e.detteId && e.montant < 0 && (e.type === "carte" || e.type === "echeance" || e.type === "dette")) {
+      const dette = data.dettes.find((x) => x.id === e.detteId);
+      if (dette && window.confirm(`Enregistrer ce paiement de ${fmt(Math.abs(e.montant))} sur « ${dette.nom} » ?\nLe solde sera réduit et le mouvement apparaîtra dans l’onglet Dettes.`)) {
+        const mid = uid();
+        setData((d) => {
+          const x = d.dettes.find((y) => y.id === e.detteId);
+          const reel = Math.min(Math.abs(e.montant), x ? x.solde : 0);
+          return {
+            ...d, ...marquer(d, { dettes: { [e.detteId]: -reel }, mouvementId: mid }),
+            dettes: d.dettes.map((y) => (y.id === e.detteId ? { ...y, solde: Math.max(0, y.solde - reel) } : y)),
+            mouvements: [{ id: mid, date: isoLocal(), detteNom: dette.nom, type: "paiement", montant: reel }, ...(d.mouvements || [])].slice(0, 300),
+          };
+        });
+        return;
+      }
+    }
+    // Virements des enveloppes → chaque enveloppe reçoit son mensuel
+    if (e.type === "enveloppe") {
+      if (window.confirm(`Enregistrer ces virements ?\nChaque enveloppe recevra son montant mensuel (total ${fmt(Math.abs(e.montant))}).`)) {
+        setData((d) => ({
+          ...d, ...marquer(d, { env: Object.fromEntries(d.enveloppes.map((en) => [en.id, en.mensuel || 0])) }),
+          enveloppes: d.enveloppes.map((en) => ({ ...en, solde: (en.solde || 0) + (en.mensuel || 0) })),
+        }));
+        return;
+      }
+    }
+    // Virement de placement ou de REEE → le solde monte, les compteurs fiscaux aussi
+    if (e.type === "invest" && e.montant != null && e.montant < 0) {
+      const m = Math.abs(e.montant);
+      if (e.titre.includes("REEE")) {
+        if (data.fils.reee.depuis && e.iso <= data.fils.reee.depuis) { maj({ faits: { ...(data.faits || {}), [e.cle]: true } }); return; }
+        if (window.confirm(`Ajouter ${fmt(m)} au solde du REEE de ton fils ?`)) {
+          setData((d) => ({ ...d, ...marquer(d, { reee: { delta: m, prevDepuis: d.fils.reee.depuis } }), fils: { ...d.fils, reee: { ...d.fils.reee, solde: (d.fils.reee.solde || 0) + m, depuis: e.iso } } }));
+          return;
+        }
+      } else {
+        const compte = e.titre.startsWith("Virement → ")
+          ? data.investissements.find((a) => a.nom === e.titre.replace("Virement → ", ""))
+          : e.titre.includes("prélevé auto") ? data.investissements.find((a) => e.titre.startsWith(a.nom)) : null;
+        if (compte && compte.depuis && e.iso <= compte.depuis) { maj({ faits: { ...(data.faits || {}), [e.cle]: true } }); return; }
+        if (compte && window.confirm(`Ajouter ${fmt(m)} au solde de « ${compte.nom} » ?\nTes compteurs de droits de cotisation suivront aussi.`)) {
+          const N = compte.nom.toUpperCase();
+          const fk = N.includes("CELIAPP") ? "cotiseCeliapp" : N.includes("CELI") ? "cotiseCeli" : N.includes("REER") ? "cotiseReer" : null;
+          const mid = uid();
+          setData((d) => ({
+            ...d, ...marquer(d, { invest: { id: compte.id, delta: m, prevDepuis: compte.depuis }, fiscalCle: fk, fiscalDelta: m, mvtInvestId: mid }),
+            investissements: d.investissements.map((a) => (a.id === compte.id ? { ...a, solde: a.solde + m, depuis: e.iso } : a)),
+            fiscal: fk ? { ...(d.fiscal || {}), [fk]: ((d.fiscal || {})[fk] || 0) + m } : d.fiscal,
+            mvtInvest: [{ id: mid, date: e.iso, compte: compte.nom, type: "depot", delta: m, montant: m, note: e.titre.includes("prélevé") ? "prélevé sur la paie" : "via Agenda" }, ...(d.mvtInvest || [])].slice(0, 300),
+          }));
+          return;
+        }
+      }
+    }
+    // Entrée de mon fils (pension, allocations) → créditer son compte Desjardins
+    if (e.type === "fils" && e.montant > 0) {
       if (window.confirm(`Ajouter ${fmt(e.montant)} au compte Desjardins de ton fils ?`)) {
         setData((d) => ({
-          ...d,
-          faits: { ...(d.faits || {}), [e.cle]: true },
+          ...d, ...marquer(d, { filsCompte: e.montant }),
           fils: { ...d.fils, compte: { ...(d.fils.compte || {}), solde: ((d.fils.compte || {}).solde || 0) + e.montant } },
         }));
         return;
       }
     }
-    maj({ faits: { ...(data.faits || {}), [e.cle]: !dejaFait } });
+    maj({ faits: { ...(data.faits || {}), [e.cle]: true } });
   };
 
   /* ----- L'analyse de Fab : conseiller IA intégré (Claude dans Claude) ----- */
@@ -1047,11 +1506,11 @@ function KhairaFinances() {
     data.investissements.map((a) => Math.round(a.solde || 0)), Math.round(enveloppesTotal), tontineVerse,
   ]);
   const analyseAJour = !!data.analyse?.date && data.analyse.date === isoLocal() && data.analyse.empreinte === empreinteChiffres;
-  const iaDispo = !!data.profil.cleApi || !window.__KHAIRA_WEB__;
+  const iaDispo = !!cleApi || !window.__KHAIRA_WEB__;
   const enTetesAPI = () => {
     const h = { "Content-Type": "application/json" };
-    if (data.profil.cleApi) {
-      h["x-api-key"] = data.profil.cleApi;
+    if (cleApi) {
+      h["x-api-key"] = cleApi;
       h["anthropic-version"] = "2023-06-01";
       h["anthropic-dangerous-direct-browser-access"] = "true";
     }
@@ -1086,6 +1545,11 @@ function KhairaFinances() {
         soldesPerimes: soldesPerimes.map((d) => d.nom),
         tontine: tn.actif !== false ? { coutMensuel: Math.round(tontineMensuel), dejaVerse: tontineVerse, resteAVerser: tontineResteAVerser, prochaineMain: tontineProchainRecu || null } : null,
         resteParPaie: Math.round(resteMensuel * 12 / 26),
+        bilanAnnuel: dernierBilan ? {
+          annee: dernierBilan.annee, periode: dernierBilan.periode, totaux: dernierBilan.totaux,
+          cinqPlusGrossesCategories: (dernierBilan.categories || []).slice(0, 5).map((c) => ({ categorie: c.categorie, total: Math.round(c.total), parMois: Math.round(c.par_mois) })),
+          constats: (dernierBilan.constats || []).map((c) => ({ niveau: c.niveau, titre: c.titre, valeur: c.valeur })),
+        } : null,
       };
       const ajd = new Date();
       const dateLongue = ajd.toLocaleDateString("fr-CA", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -1100,7 +1564,7 @@ function KhairaFinances() {
           max_tokens: 2000,
           messages: [{
             role: "user",
-            content: `Tu es Fab, conseiller en finances personnelles au Québec : chaleureux, direct, précis, aucune flatterie. ${consigne} Voici la situation financière réelle de Kadi en JSON : ${JSON.stringify(resume)}. Ses objectifs : libérée de ses dettes en ${data.objectifMois} mois maximum, toutes les cartes sous ${data.seuilUtil} % d'utilisation, cote de crédit en hausse, achat d'une maison en 2027 (CELIAPP + REER/RAP), discipline d'épargne aux 2 semaines. Rédige en français, au tutoiement, une analyse de 300 mots maximum avec exactement ces 4 sections en majuscules : ÉTAT GLOBAL — LE RISQUE À SURVEILLER — L'ACTION DE LA SEMAINE — CAP SUR 2027. Utilise ses vrais chiffres. Une seule action concrète et datée dans la section action. Termine par une phrase courte et digne, sans emphase excessive.`,
+            content: `Tu es Fab, conseiller en finances personnelles au Québec : chaleureux, direct, précis, aucune flatterie. ${consigne} Voici la situation financière réelle de Kadi en JSON : ${JSON.stringify(resume)}. Ses objectifs : libérée de ses dettes en ${data.objectifMois} mois maximum, toutes les cartes sous ${data.seuilUtil} % d'utilisation, cote de crédit en hausse, achat d'une maison en 2027 (CELIAPP + REER/RAP), discipline d'épargne aux 2 semaines. Rédige en français, au tutoiement, une analyse de 300 mots maximum avec exactement ces 4 sections en majuscules : ÉTAT GLOBAL — LE RISQUE À SURVEILLER — L'ACTION DE LA SEMAINE — CAP SUR 2027. Utilise ses vrais chiffres. Si un bilan annuel est fourni, sers-t’en pour les habitudes de dépense, mais les dettes et soldes du jour priment sur lui. Pas de conseil de placement : des constats et du calcul. Une seule action concrète et datée dans la section action. Termine par une phrase courte et digne, sans emphase excessive.`,
           }],
         }),
       });
@@ -1144,16 +1608,29 @@ function KhairaFinances() {
     return null;
   };
   const detecterLignes = (rows) => {
+    // Ordre jour/mois déterminé sur tout le fichier : un premier nombre > 12 = jj/mm ; un second > 12 = mm/jj
+    let ordre = null;
+    rows.forEach((r) => (Array.isArray(r) ? r : []).forEach((c) => {
+      const m = String(c ?? "").trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+      if (m && !ordre) { if (+m[1] > 12) ordre = "jm"; else if (+m[2] > 12) ordre = "mj"; }
+    }));
+    const normDateF = (c) => {
+      const m = String(c ?? "").trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+      if (!m) return normDate(c);
+      const y = m[3].length === 2 ? "20" + m[3] : m[3];
+      const [jj, mm] = (ordre || "mj") === "jm" ? [m[1], m[2]] : [m[2], m[1]];
+      return `${y}-${mm.padStart(2, "0")}-${jj.padStart(2, "0")}`;
+    };
     const out = [];
     rows.forEach((r) => {
       if (!Array.isArray(r) || r.length < 2) return;
       const cells = r.map((c) => String(c ?? "").trim());
-      const date = cells.map(normDate).find(Boolean);
+      const date = cells.map(normDateF).find(Boolean);
       if (!date) return;
       const nums = cells.map((c) => parseFloat(c.replace(/\s|\$|,(?=\d{3})/g, "").replace(",", "."))).filter((n) => !isNaN(n) && Math.abs(n) > 0.009 && Math.abs(n) < 100000);
       if (!nums.length) return;
       const montant = Math.abs(nums[nums.length - 1]);
-      const desc = cells.filter((c) => !normDate(c) && isNaN(parseFloat(c.replace(",", ".")))).sort((a, b) => b.length - a.length)[0] || "Transaction";
+      const desc = cells.filter((c) => !normDateF(c) && isNaN(parseFloat(c.replace(",", ".")))).sort((a, b) => b.length - a.length)[0] || "Transaction";
       const type = /paiement|payment|merci|thank|remb|credit/i.test(desc) || nums[nums.length - 1] < 0 ? "paiement" : "achat";
       out.push({ id: uid(), date, description: desc.slice(0, 60), montant, type });
     });
@@ -1167,17 +1644,21 @@ function KhairaFinances() {
     if (!rl.texte.trim() || rl.enCours) return;
     setRl((r) => ({ ...r, enCours: true }));
     try {
+      let dataR = null;
+      for (const modele of ["claude-sonnet-4-6", "claude-sonnet-5-5"]) {
       const rep = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: enTetesAPI(),
         body: JSON.stringify({
-          model: "claude-sonnet-4-6",
-          max_tokens: 2000,
-          messages: [{ role: "user", content: `Voici le texte brut d'un relevé de carte de crédit ou de compte bancaire canadien. Extrais toutes les transactions. Réponds UNIQUEMENT avec un tableau JSON valide, sans backticks ni texte autour, au format : [{"date":"AAAA-MM-JJ","description":"...","montant":123.45,"type":"achat"}] où type est "achat" ou "paiement" (paiement = versement reçu sur la carte, remboursement, crédit). Montants toujours positifs. Texte du relevé :\n\n${rl.texte.slice(0, 6000)}` }],
+          model: modele,
+          max_tokens: 4000,
+          messages: [{ role: "user", content: `Voici le texte brut d'un relevé de carte de crédit ou de compte bancaire canadien. Extrais toutes les transactions. Réponds UNIQUEMENT avec un tableau JSON valide, sans backticks ni texte autour, au format : [{"date":"AAAA-MM-JJ","description":"...","montant":123.45,"type":"achat"}] où type est "achat" ou "paiement" (paiement = versement reçu sur la carte, remboursement, crédit). Montants toujours positifs. Texte du relevé :\n\n${rl.texte.slice(0, 12000)}` }],
         }),
       });
-      const dataR = await rep.json();
-      const brut = (dataR.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").replace(/```json|```/g, "").trim();
+        dataR = await rep.json().catch(() => null);
+        if (rep.ok && dataR && dataR.content) break;
+      }
+      const brut = ((dataR && dataR.content) || []).filter((b) => b.type === "text").map((b) => b.text).join("").replace(/```json|```/g, "").trim();
       const arr = JSON.parse(brut);
       setRl((r) => ({ ...r, lignes: arr.map((l) => ({ id: uid(), date: normDate(l.date) || l.date, description: String(l.description || "Transaction").slice(0, 60), montant: Math.abs(parseFloat(l.montant) || 0), type: l.type === "paiement" ? "paiement" : "achat" })).filter((l) => l.montant > 0), enCours: false }));
     } catch (e) {
@@ -1203,7 +1684,7 @@ function KhairaFinances() {
     agenda.forEach((e) => { (g[e.iso] = g[e.iso] || []).push(e); });
     return Object.entries(g).sort((a, b) => a[0].localeCompare(b[0]));
   }, [agenda]);
-  const prochainesActions = agenda.filter((e) => !(data.faits || {})[e.cle] && e.montant < 0).slice(0, 4);
+  const prochainesActions = agenda.filter((e) => !estFait(e) && e.montant < 0).slice(0, 4);
 
   const moisDisponibles = useMemo(() => {
     const set = new Set(data.depenses.map((t) => t.date?.slice(0, 7)).filter(Boolean));
@@ -1232,7 +1713,7 @@ function KhairaFinances() {
       mens: a.freq === "mois" ? a.contribution : (a.contribution * 26) / 12,
       r: (a.rendement || 5) / 100 / 12,
     }));
-    let reee = { solde: data.fils.reee.solde, mens: reeeMensuel, r: (data.fils.reee.rendement || 5) / 100 / 12 };
+    let reee = { solde: data.fils.reee.solde, mens: reeeMensuel + subventionsReee / 12, r: (data.fils.reee.rendement || 5) / 100 / 12 };
     let regime = data.regime.estimationActuelle || 0;
     const regimeMens = ((data.profil.salaireAnnuel * (data.regime.tauxCotisation / 100)) / 12);
     for (let m = 0; m <= 120; m++) {
@@ -1246,10 +1727,10 @@ function KhairaFinances() {
       }
       comptes.forEach((c) => { c.solde = c.solde * (1 + c.r) + c.mens; });
       reee.solde = reee.solde * (1 + reee.r) + reee.mens;
-      regime = regime * (1 + 0.07 / 12) + regimeMens;
+      regime = regime * (1 + (data.regime.rendement ?? 6) / 100 / 12) + regimeMens;
     }
     return pts;
-  }, [data.investissements, data.fils.reee, data.regime, data.profil.salaireAnnuel, reeeMensuel]);
+  }, [data.investissements, data.fils.reee, data.regime, data.profil.salaireAnnuel, reeeMensuel, subventionsReee]);
 
   /* ----- répartition actifs (donut) ----- */
   const repartition = [
@@ -1308,6 +1789,7 @@ function KhairaFinances() {
     ["zakat", "Zakat ☪"],
     ["tontine", "Tontine 🤝"],
     ["fils", "Mon fils"],
+    ["bilan", "Bilan annuel"],
     ["env", "Enveloppes"],
   ];
 
@@ -1352,7 +1834,7 @@ function KhairaFinances() {
             </div>
 
             <div className="kh-grille-4">
-              <Carte sur="Taux d’épargne"><div className="kh-big" style={{ color: C.emerald }}>{Math.round(((contributionsMensInvest + contributionsEnveloppes + reeeMensuel) / (revenuMensuel || 1)) * 100)} %</div><div className="kh-min">{fmt(contributionsMensInvest + contributionsEnveloppes + reeeMensuel)}/mois vers placements, enveloppes et REEE</div></Carte>
+              <Carte sur="Taux d’épargne">{(() => { const prel = data.investissements.filter((a) => a.freq === "preleve").reduce((s, a) => s + (a.contribution * 26) / 12, 0); const envEp = data.enveloppes.filter((e) => (e.objectif || 0) > 0).reduce((s, e) => s + (e.mensuel || 0), 0); const ep = contributionsMensInvest + prel + envEp + reeeMensuel; return (<><div className="kh-big" style={{ color: C.emerald }}>{Math.round((ep / ((revenuMensuel + prel) || 1)) * 100)} %</div><div className="kh-min">{fmt(ep)}/mois : placements (REER prélevé compris), REEE et enveloppes avec objectif</div></>); })()}</Carte>
               <Carte sur="Utilisation du crédit"><div className="kh-big" style={{ color: utilisationGlobale > data.seuilUtil ? C.clay : C.emerald }}>{Math.round(utilisationGlobale)} %</div><Jauge pct={utilisationGlobale} couleur={utilisationGlobale > data.seuilUtil ? C.clay : C.emerald} /><div className="kh-min">cible ≤ {data.seuilUtil} % — pèse ~30 % de ta cote</div></Carte>
               <Carte sur="Ratio dette / revenu"><div className="kh-big">{Math.round((detteTotale / (data.profil.salaireAnnuel || 1)) * 100)} %</div><div className="kh-min">{fmt(detteTotale)} sur {fmt(data.profil.salaireAnnuel)} brut/an</div></Carte>
               <Carte sur="Zakat estimée"><div className="kh-big" style={{ color: C.brass }}>{fmt(montantZakat)}</div><div className="kh-min">{prochainHawl ? `hawl le ${fmtJour(prochainHawl)} · dans ${joursAvantHawl} j` : "fixe ta date de hawl dans l’onglet Zakat"}</div></Carte>
@@ -1374,7 +1856,7 @@ function KhairaFinances() {
             {jalonsNonVus.length > 0 && (
               <Carte sur="Victoire" titre="🎉 Jalon franchi !" accent={C.brass} style={{ borderColor: C.brass, boxShadow: `0 0 0 2px ${C.brass}`, background: C.brassSoft }}>
                 {jalonsNonVus.map(([k, d]) => (
-                  <p key={k} style={{ margin: "6px 0", fontSize: 15.5, fontFamily: "'Fraunces', Georgia, serif", color: C.night }}>✦ {libelleJalon(k)} <span className="kh-min">— le {d}</span></p>
+                  <p key={k} style={{ margin: "6px 0", fontSize: 15.5, fontFamily: "'Fraunces', Georgia, serif", color: C.night }}>✦ {libelleJalon(k)} <span className="kh-min">— le {fmtIso(d)}</span></p>
                 ))}
                 <p className="kh-min" style={{ margin: "8px 0 10px" }}>Chaque case cochée, chaque paiement au bon moment t’a menée ici. Marque le coup — un thé, une prière de gratitude, un message à quelqu’un qui compte — puis on continue.</p>
                 <button className="kh-btn kh-btn-plein" onClick={() => maj({ jalonsVus: { ...(data.jalonsVus || {}), ...Object.fromEntries(jalonsNonVus.map(([k]) => [k, true])) } })}>J’ai célébré ✓</button>
@@ -1427,7 +1909,7 @@ function KhairaFinances() {
               {data.analyse?.date && !analyseAJour && (
                 <p className="kh-min" style={{ color: C.clay, marginTop: 0 }}>
                   Tes chiffres ont changé depuis cette analyse{data.analyse.detteTotale != null ? ` (dette : ${fmt(data.analyse.detteTotale)} → ${fmt(detteTotale)})` : ""}.
-                  {iaDispo ? " Une nouvelle lecture se lance automatiquement 20 secondes après ta dernière modification — ou clique « Nouvelle analyse »." : " Clique « Nouvelle analyse » (ajoute ta clé API dans Paie & impôts pour l’actualisation automatique)."}
+                  {iaDispo ? " Une nouvelle lecture se lance automatiquement 20 secondes après ta dernière modification — ou clique « Nouvelle analyse »." : " Ajoute ta clé API dans l’onglet Paie & impôts pour l’analyse automatique."}
                 </p>
               )}
               {erreurAnalyse && <p className="kh-min" style={{ color: C.clay, marginTop: 0 }}>{erreurAnalyse}</p>}
@@ -1445,7 +1927,7 @@ function KhairaFinances() {
               <Carte sur="À faire maintenant" titre="Tes 4 prochaines actions" accent={C.emerald}>
                 {prochainesActions.map((e) => (
                   <div key={e.cle} className="kh-ag-evt">
-                    <input type="checkbox" checked={!!(data.faits || {})[e.cle]} onChange={() => toggleFait(e)} />
+                    <input type="checkbox" checked={estFait(e)} onChange={() => toggleFait(e)} />
                     <span className="kh-ag-date">{JOURS_SEM[e.d.getDay()]} {fmtJour(e.d)}</span>
                     <span className="kh-tx-nom">{e.titre}</span>
                     <b style={{ color: (e.montant || 0) >= 0 ? C.emerald : C.clay }}>{e.montant != null ? `${e.montant >= 0 ? "+" : "−"} ${fmt(Math.abs(e.montant))}` : ""}</b>
@@ -1559,7 +2041,7 @@ function KhairaFinances() {
             <Carte sur="Coffre-fort" titre="Sauvegarde de secours">
               <p className="kh-min">Tes données sont sauvegardées automatiquement, mais une copie de secours ne coûte rien : génère le texte, copie-le et garde-le en lieu sûr (note, courriel à toi-même). Pour restaurer : colle-le et clique Restaurer. <b>Ta clé API n’est jamais incluse dans la sauvegarde</b> — tu pourras la re-saisir après une restauration.</p>
               <div className="kh-env-actions" style={{ margin: "10px 0" }}>
-                <button className="kh-btn kh-btn-mini" onClick={() => setDump(JSON.stringify({ ...data, profil: { ...data.profil, cleApi: "" } }))}>Générer ma sauvegarde</button>
+                <button className="kh-btn kh-btn-mini" onClick={() => { const { cleApi: _x, ...profilSansCle } = data.profil; setDump(JSON.stringify({ ...data, profil: profilSansCle })); }}>Générer ma sauvegarde</button>
                 <button className="kh-btn kh-btn-mini" onClick={() => {
                   try {
                     const p = JSON.parse(dump);
@@ -1605,12 +2087,12 @@ function KhairaFinances() {
                     </span>
                   </div>
                   {evts.map((e) => (
-                    <div key={e.cle} className="kh-ag-evt" style={{ opacity: (data.faits || {})[e.cle] ? 0.45 : 1 }}>
-                      <input type="checkbox" checked={!!(data.faits || {})[e.cle]} onChange={() => toggleFait(e)} />
+                    <div key={e.cle} className="kh-ag-evt" style={{ opacity: estFait(e) ? 0.45 : 1 }}>
+                      <input type="checkbox" checked={estFait(e)} onChange={() => toggleFait(e)} />
                       <span className="kh-cat-chip" style={{ margin: 0, background: e.type === "carte" || e.type === "echeance" ? C.claySoft : e.type === "paie" || e.type === "fils" ? C.emeraldSoft : C.brassSoft, color: e.type === "carte" || e.type === "echeance" ? C.clay : e.type === "paie" || e.type === "fils" ? C.emerald : C.brass }}>
                         {e.type === "carte" ? "carte" : e.type === "echeance" ? "échéance" : e.type === "paie" ? "paie" : e.type === "fils" ? "fils" : e.type === "enveloppe" ? "enveloppe" : e.type === "dette" ? "dette" : e.type === "tontine" || e.type === "tontine-recu" ? "tontine" : "placement"}
                       </span>
-                      <span className="kh-tx-nom" style={{ textDecoration: (data.faits || {})[e.cle] ? "line-through" : "none" }}>{e.titre}</span>
+                      <span className="kh-tx-nom" style={{ textDecoration: estFait(e) ? "line-through" : "none" }}>{e.titre}</span>
                       <b style={{ color: (e.montant || 0) >= 0 ? C.emerald : C.clay }}>{e.montant != null ? `${e.montant >= 0 ? "+" : "−"} ${fmt(Math.abs(e.montant))}` : ""}</b>
                     </div>
                   ))}
@@ -1737,15 +2219,18 @@ function KhairaFinances() {
                         {d.dansBudget && <Champ label="Jour d’échéance" value={d.jourEcheance || 0} onChange={(v) => majDette(d.id, { jourEcheance: Math.min(31, Math.max(0, Math.round(v))) })} w={64} suffix="du mois" />}
                       </div>
                       {d.dansBudget && d.solde > 0 && (d.jourReleve > 0 || d.jourEcheance > 0) && (() => {
-                        const aPayer = sim.planMois1?.[d.id] || d.minimum || 0;
+                        const aPayerTotal = sim.planMois1?.[d.id] || d.minimum || 0;
+                        const minCarte = Math.min(aPayerTotal, d.minimum || 0);
+                        const aPayer = d.jourEcheance > 0 ? Math.max(0, aPayerTotal - minCarte) : aPayerTotal;
                         const releve = d.jourReleve > 0 ? prochaineOccurrence(d.jourReleve) : null;
                         const payerAvant = releve ? moinsJours(releve, 3) : null;
                         const echeance = d.jourEcheance > 0 ? prochaineOccurrence(d.jourEcheance) : null;
                         return (
                           <div className="kh-strategique">
-                            {releve && <>🎯 <b>Paiement principal :</b> {fmt(aPayer)} avant le <b>{JOURS_SEM[payerAvant.getDay()]} {fmtJour(payerAvant)}</b> (relevé le {fmtJour(releve)}) — le solde rapporté aux bureaux sera bas ET tu coupes les intérêts quotidiens au plus tôt.</>}
+                            {releve && aPayer > 0.5 && <>🎯 <b>Paiement principal :</b> {fmt(aPayer)}{echeance ? " (en plus du minimum)" : ""} avant le <b>{JOURS_SEM[payerAvant.getDay()]} {fmtJour(payerAvant)}</b> (relevé le {fmtJour(releve)}) — le solde rapporté aux bureaux sera bas ET tu coupes les intérêts quotidiens au plus tôt.</>}
+                            {releve && aPayer <= 0.5 && <>🎯 Ce mois-ci, cette carte reçoit seulement son minimum : le plan concentre l’extra sur une autre carte.</>}
                             {releve && echeance && <><br /><br /></>}
-                            {echeance && releve && <>⏰ <b>Filet de sécurité :</b> le minimum ({fmt(d.minimum || 0)}) doit être reçu au plus tard le <b>{fmtJour(echeance)}</b> — un paiement fait <i>avant</i> le relevé ne compte pas pour le minimum du nouveau relevé.</>}
+                            {echeance && releve && <>⏰ <b>Minimum :</b> {fmt(minCarte)} reçu au plus tard le <b>{fmtJour(echeance)}</b> — un paiement fait <i>avant</i> le relevé ne compte pas pour le minimum du nouveau relevé. <b>Total du mois pour cette carte : {fmt(aPayerTotal)}</b>.</>}
                             {echeance && !releve && <>Paye <b>{fmt(aPayer)}</b> quelques jours avant l’échéance du <b>{fmtJour(echeance)}</b>. Ajoute aussi ton jour de relevé : je viserai le moment qui fait grimper ta cote en plus d’éviter les frais.</>}
                           </div>
                         );
@@ -1836,6 +2321,10 @@ function KhairaFinances() {
                   <label className="kh-champ"><span className="kh-champ-label">Prochain vendredi de paie</span>
                     <input type="date" value={data.profil.prochainePaie || ""} onChange={(e) => maj({ profil: { ...data.profil, prochainePaie: e.target.value } })} />
                   </label>
+                  <label className="kh-champ"><span className="kh-champ-label">Clé API Anthropic — analyse de Fab et lecture des relevés (version web)</span>
+                    <input type="password" style={{ width: 260 }} value={cleApi} onChange={(e) => setCleApi(e.target.value.trim())} autoComplete="off" placeholder={iaDispo && !cleApi ? "inutile ici : l’IA est déjà active" : "sk-ant-…"} />
+                  </label>
+                  <p className="kh-min" style={{ margin: 0 }}>{cleApi ? "✓ Clé enregistrée sur cet appareil seulement" : "Aucune clé sur cet appareil"} — elle n’est jamais synchronisée ni incluse dans les sauvegardes. Colle-la sur chaque appareil où tu veux l’analyse automatique.</p>
                 </div>
                 <div className="kh-stat" style={{ marginTop: 12 }}>
                   <span>Revenu net mensuel moyen</span>
@@ -1910,6 +2399,8 @@ function KhairaFinances() {
         )}
 
         {/* ============================================================ ZAKAT */}
+        {tab === "bilan" && <BilanAnnuel data={data} maj={maj} />}
+
         {tab === "tontine" && (
           <>
             <div className="kh-grille-4">
@@ -2077,7 +2568,7 @@ function KhairaFinances() {
                 </div>
                 {(zk.paiements || []).length ? (zk.paiements || []).map((p) => (
                   <div key={p.id} className="kh-tx" style={{ gridTemplateColumns: "80px 1fr 110px 30px" }}>
-                    <span className="kh-tx-date">{p.date}</span>
+                    <span className="kh-tx-date">{fmtIso(p.date)}</span>
                     <span className="kh-tx-nom">{p.note || "Zakat"}</span>
                     <b style={{ color: C.brass }}>{fmt2(p.montant)}</b>
                     <button className="kh-suppr" onClick={() => majZakat({ paiements: zk.paiements.filter((x) => x.id !== p.id) })}>✕</button>
@@ -2310,6 +2801,7 @@ function KhairaFinances() {
                   <Champ label="Taux de cotisation employeur" value={data.regime.tauxCotisation} onChange={(v) => maj({ regime: { ...data.regime, tauxCotisation: v } })} w={70} suffix="%" />
                   <Champ label="Valeur au 31 décembre 2025" value={data.regime.valeurDec2025} onChange={(v) => maj({ regime: { ...data.regime, valeurDec2025: v } })} suffix="$" />
                   <Champ label="Estimation actuelle" value={data.regime.estimationActuelle} onChange={(v) => maj({ regime: { ...data.regime, estimationActuelle: v } })} suffix="$" />
+                  <Champ label="Rendement estimé (projection)" value={data.regime.rendement ?? 6} onChange={(v) => maj({ regime: { ...data.regime, rendement: v } })} w={64} suffix="%/an" />
                 </div>
                 <div className="kh-stat" style={{ marginTop: 12 }}>
                   <span>Cotisation employeur estimée cette année</span>
@@ -2325,11 +2817,8 @@ function KhairaFinances() {
                   <label className="kh-champ"><span className="kh-champ-label">Prochain vendredi de paie</span>
                     <input type="date" value={data.profil.prochainePaie || ""} onChange={(e) => maj({ profil: { ...data.profil, prochainePaie: e.target.value } })} />
                   </label>
-                  <label className="kh-champ"><span className="kh-champ-label">Clé API Anthropic (seulement pour la version web hors Claude)</span>
-                    <input type="password" style={{ width: 240 }} value={data.profil.cleApi || ""} onChange={(e) => maj({ profil: { ...data.profil, cleApi: e.target.value } })} autoComplete="off" />
-                  </label>
                 </div>
-                <p className="kh-min" style={{ marginTop: 10 }}>Dans Claude, laisse la clé vide — l’IA fonctionne toute seule. Sur la version web autonome, colle ta clé (console.anthropic.com) pour activer l’analyse de Fab et la lecture des relevés. Ne partage jamais cette clé.</p>
+                <p className="kh-min" style={{ marginTop: 10 }}>La clé API de l’analyse de Fab se règle dans l’onglet Paie & impôts.</p>
                 <p className="kh-min" style={{ marginTop: 10 }}>Vérifie ta paie nette sur ton dernier talon — c’est la base de tous les calculs de flux.</p>
               </Carte>
             </div>
@@ -2342,7 +2831,7 @@ function KhairaFinances() {
                 {data.investissements.map((a) => (
                   <div key={a.id} className="kh-tab-ligne kh-tab-ligne-invest">
                     <Champ type="text" value={a.nom} onChange={(v) => majInvest(a.id, { nom: v })} w={190} />
-                    <Champ value={a.solde} onChange={(v) => majInvest(a.id, { solde: v })} suffix="$" />
+                    <Champ value={a.solde} onChange={(v) => majInvest(a.id, { solde: v, depuis: isoLocal() })} suffix="$" />
                     <Champ value={a.contribution} onChange={(v) => majInvest(a.id, { contribution: v })} suffix="$" />
                     <select value={a.freq} onChange={(e) => majInvest(a.id, { freq: e.target.value })}>
                       <option value="paie">à chaque paie</option>
@@ -2356,7 +2845,7 @@ function KhairaFinances() {
                 ))}
               </div>
               <button className="kh-btn" onClick={() => maj({ investissements: [...data.investissements, { id: uid(), nom: "Nouveau compte", solde: 0, contribution: 0, freq: "mois", rendement: 5 }] })}>+ Ajouter un compte</button>
-              <p className="kh-min" style={{ marginTop: 10 }}>Discipline : CELIAPP 150 $/paie et CELI Wealthsimple 150 $/paie = {fmt(300 * 26)} par an qui bâtissent ta maison 2027 et ta liberté.</p>
+              <p className="kh-min" style={{ marginTop: 10 }}>Discipline : {data.investissements.filter((a) => a.freq === "paie" && a.contribution > 0).map((a) => `${a.nom.split(" —")[0]} ${fmt(a.contribution)}/paie`).join(" + ") || "aucun virement par paie"} = {fmt(data.investissements.filter((a) => a.freq === "paie").reduce((s, a) => s + a.contribution, 0) * 26)} par an qui bâtissent ta maison 2027 et ta liberté.</p>
             </Carte>
 
             <Carte sur="Horizon 10 ans" titre="Ce que la constance construit">
@@ -2408,14 +2897,14 @@ function KhairaFinances() {
 
               <Carte sur="Son avenir" titre="REEE" accent={C.brass}>
                 <div className="kh-colonne">
-                  <Champ label="Solde actuel" value={data.fils.reee.solde} onChange={(v) => maj({ fils: { ...data.fils, reee: { ...data.fils.reee, solde: v } } })} suffix="$" />
+                  <Champ label="Solde actuel" value={data.fils.reee.solde} onChange={(v) => maj({ fils: { ...data.fils, reee: { ...data.fils.reee, solde: v, depuis: isoLocal() } } })} suffix="$" />
                   <Champ label="Versement (2× par mois — le 2 et le 16)" value={data.fils.reee.contribution} onChange={(v) => maj({ fils: { ...data.fils, reee: { ...data.fils.reee, contribution: v } } })} suffix="$" />
                   <Champ label="Rendement estimé" value={data.fils.reee.rendement} onChange={(v) => maj({ fils: { ...data.fils, reee: { ...data.fils.reee, rendement: v } } })} w={64} suffix="%/an" />
                 </div>
                 <div className="kh-stat" style={{ marginTop: 12 }}>
-                  <span>+ Subventions gouvernementales (SCEE 20 % + IQEE 10 %)</span>
-                  <b style={{ color: C.emerald }}>≈ {fmt(reeeMensuel * 12 * 0.3)} / an</b>
-                  <i>d’argent gratuit sur tes {fmt(reeeMensuel * 12)} versés — le meilleur rendement garanti au Canada</i>
+                  <span>+ Subventions gouvernementales (SCEE + IQEE)</span>
+                  <b style={{ color: C.emerald }}>≈ {fmt(subventionsReee)} / an</b>
+                  <i>SCEE {fmt(subventionScee)} (20 %, max 500 $/an) + IQEE {fmt(subventionIqee)} (10 %, max 250 $/an) sur tes {fmt(reeeAnnuel)} versés. Au-delà de 2 500 $/an, aucune subvention de base de plus — sauf droits SCEE inutilisés des années passées (jusqu’à 1 000 $/an). Plafonds à vie : 7 200 $ SCEE, 3 600 $ IQEE.</i>
                 </div>
                 <div className="kh-env-actions" style={{ marginTop: 10 }}>
                   <button className="kh-btn kh-btn-mini" onClick={() => mvtCompte({ genre: "reee" }, "depot")}>+ Dépôt</button>
@@ -2436,7 +2925,7 @@ function KhairaFinances() {
                 {aRembourser.length ? (
                   <>
                     <div className="kh-big" style={{ color: C.clay }}>{fmt(aRembourserTotal)}</div>
-                    <p className="kh-min" style={{ marginBottom: 8 }}>Dépenses pour lui payées avec ta carte de crédit. Vire ce montant de son compte vers ta carte — sinon ses dépenses te coûtent ~22 % d’intérêts.</p>
+                    <p className="kh-min" style={{ marginBottom: 8 }}>Dépenses pour lui payées avec ta carte de crédit. Vire ce montant de son compte vers ta carte — sinon ses dépenses te coûtent jusqu’à {String(tauxMaxCarte || 20).replace(".", ",")} % d’intérêts.</p>
                     {aRembourser.map((t) => (
                       <div key={t.id} className="kh-tx" style={{ gridTemplateColumns: "52px 1fr 110px auto" }}>
                         <span className="kh-tx-date">{t.date?.slice(8)}·{t.date?.slice(5, 7)}</span>
