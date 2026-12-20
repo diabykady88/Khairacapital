@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.anthropic.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E5C43">
 <link rel="manifest" href="manifest.json">
@@ -10,13 +12,13 @@
 <meta name="apple-mobile-web-app-title" content="KHAIRA Capital">
 <title>KHAIRA · Capital — Poste de pilotage financier</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💚</text></svg>">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/prop-types/15.8.1/prop-types.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/recharts/2.12.7/Recharts.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js" integrity="sha384-/AfDwVDXNopzPvhxMPQ11y1OCpR6mVkWx47qzSwIiquvxkcMkZddEzDNtIOtfCpk" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdn.jsdelivr.net/npm/recharts@2.12.7/umd/Recharts.js" integrity="sha384-d1XH4LhwLW8j0l6VXMP8yJabdGY9ZqtZk7k7PaPk5NoUCcZ/hDkL5aaKioKQbcZg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.24.7/babel.min.js" integrity="sha384-AISI5AuDG6E8DeEiFMVB3rGQxhZt24OU0avMp+GMV64+tpnA3+Z6F5MT0f96iPva" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <style>html, body { margin: 0; padding: 0; background: #FBFAF5; }</style>
 <script>window.__KHAIRA_WEB__ = true;</script>
 </head>
@@ -295,6 +297,33 @@ function Champ({ label, value, onChange, type = "number", w = 110, suffix }) {
         {suffix && <em>{suffix}</em>}
       </span>
     </label>
+  );
+}
+
+/* Champ « vendredi de paie » : la date sert d'ancre à tout le cycle aux 2 semaines.
+   Une date qui n'est pas un vendredi décale toutes les paies : on le signale et on propose les vendredis voisins. */
+function ChampPaie({ valeur, onChange }) {
+  const d = valeur ? new Date(valeur + "T00:00:00") : null;
+  const ok = !d || d.getDay() === 5;
+  const decale = (n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  const avant = d ? decale(-((d.getDay() + 2) % 7)) : null;   // vendredi précédent
+  const apres = d ? decale((5 - d.getDay() + 7) % 7 || 7) : null; // vendredi suivant
+  const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  const lisible = (x) => `${x.getDate()} ${NOMS_MOIS[x.getMonth()]}`;
+  return (
+    <span style={{ display: "inline-flex", flexDirection: "column", gap: 6 }}>
+      <input type="date" value={valeur || ""} onChange={(e) => onChange(e.target.value)} style={!ok ? { borderColor: C.clay, outline: `1.5px solid ${C.clay}` } : undefined} />
+      {!ok && (
+        <span className="kh-min" style={{ color: C.clay, maxWidth: 360 }}>
+          ⚠ Le {lisible(d)} est un {["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"][d.getDay()]}, pas un vendredi : toutes tes paies seraient décalées. Choisis le vendredi d’une vraie paie (ton dernier talon + 14 jours) :
+          <span style={{ display: "flex", gap: 8, marginTop: 6 }}>
+            <button type="button" className="kh-btn kh-btn-mini" onClick={() => onChange(iso(avant))}>ven. {lisible(avant)}</button>
+            <button type="button" className="kh-btn kh-btn-mini" onClick={() => onChange(iso(apres))}>ven. {lisible(apres)}</button>
+          </span>
+        </span>
+      )}
+      {ok && d && <span className="kh-min">N’importe quelle paie passée ou future du cycle convient : inutile de changer cette date à chaque paie.</span>}
+    </span>
   );
 }
 
@@ -1190,6 +1219,8 @@ function KhairaFinances() {
       .filter((r) => r.niveau === "Agir" && !/Dette totale/.test(r.titre)).slice(0, 3);
   }, [dernierBilan, data.dettes, data.enveloppes, data.seuilUtil]);
   const conseils = [];
+  if (data.profil.prochainePaie && new Date(data.profil.prochainePaie + "T00:00:00").getDay() !== 5)
+    conseils.push({ t: "Ta date de paie n’est pas un vendredi", d: `L’ancre « vendredi de paie » est réglée sur le ${data.profil.prochainePaie}, qui n’est pas un vendredi : l’Agenda, le rattrapage des dépôts et les mois à 3 paies sont décalés. Corrige-la dans l’onglet Agenda ou Paie & impôts.`, c: C.clay });
   recosBilan.forEach((r) => conseils.push({ t: `Bilan ${dernierBilan.annee} · ${r.titre} : ${typeof r.valeur === "number" ? fmt(r.valeur) : r.valeur}`, d: r.texte, c: C.clay }));
   if (soldesPerimes.length)
     conseils.push({ t: `${soldesPerimes.length} solde(s) à reporter depuis tes relevés`, d: soldesPerimes.map((d) => `${d.nom} (relevé du ${dernierReleveIso(d.jourReleve).slice(8)}/${dernierReleveIso(d.jourReleve).slice(5, 7)})`).join(" · ") + ". Tant que ces soldes datent d’avant le relevé, le plan, les minimums et l’analyse travaillent sur d’anciens chiffres.", c: C.clay });
@@ -2068,7 +2099,7 @@ function KhairaFinances() {
               <p className="kh-min">Paies (vendredi aux 2 semaines), moments stratégiques pour payer chaque carte (3 jours avant le relevé, pour que les bureaux de crédit voient un solde bas), virements CELIAPP/CELI, REEE le 2 et le 16, enveloppes le 1er, entrées de ton fils. Coche au fur et à mesure — tout est sauvegardé.</p>
               <div className="kh-saisie" style={{ marginTop: 10, marginBottom: 0 }}>
                 <label className="kh-champ"><span className="kh-champ-label">Prochain vendredi de paie (ancre du cycle)</span>
-                  <input type="date" value={data.profil.prochainePaie || ""} onChange={(e) => maj({ profil: { ...data.profil, prochainePaie: e.target.value } })} />
+                  <ChampPaie valeur={data.profil.prochainePaie} onChange={(v) => maj({ profil: { ...data.profil, prochainePaie: v } })} />
                 </label>
               </div>
               {data.dettes.some((dt) => dt.dansBudget && dt.solde > 0 && !dt.jourReleve) && (
@@ -2319,7 +2350,7 @@ function KhairaFinances() {
                   <Champ label="Paie nette aux 2 semaines (vendredi)" value={data.profil.paieNette} onChange={(v) => maj({ profil: { ...data.profil, paieNette: v } })} suffix="$" />
                   <Champ label="Salaire annuel brut" value={data.profil.salaireAnnuel} onChange={(v) => maj({ profil: { ...data.profil, salaireAnnuel: v } })} suffix="$" />
                   <label className="kh-champ"><span className="kh-champ-label">Prochain vendredi de paie</span>
-                    <input type="date" value={data.profil.prochainePaie || ""} onChange={(e) => maj({ profil: { ...data.profil, prochainePaie: e.target.value } })} />
+                    <ChampPaie valeur={data.profil.prochainePaie} onChange={(v) => maj({ profil: { ...data.profil, prochainePaie: v } })} />
                   </label>
                   <label className="kh-champ"><span className="kh-champ-label">Clé API Anthropic — analyse de Fab et lecture des relevés (version web)</span>
                     <input type="password" style={{ width: 260 }} value={cleApi} onChange={(e) => setCleApi(e.target.value.trim())} autoComplete="off" placeholder={iaDispo && !cleApi ? "inutile ici : l’IA est déjà active" : "sk-ant-…"} />
@@ -2815,7 +2846,7 @@ function KhairaFinances() {
                   <Champ label="Salaire annuel brut" value={data.profil.salaireAnnuel} onChange={(v) => maj({ profil: { ...data.profil, salaireAnnuel: v } })} suffix="$" />
                   <Champ label="Paie nette aux 2 semaines (vendredi)" value={data.profil.paieNette} onChange={(v) => maj({ profil: { ...data.profil, paieNette: v } })} suffix="$" />
                   <label className="kh-champ"><span className="kh-champ-label">Prochain vendredi de paie</span>
-                    <input type="date" value={data.profil.prochainePaie || ""} onChange={(e) => maj({ profil: { ...data.profil, prochainePaie: e.target.value } })} />
+                    <ChampPaie valeur={data.profil.prochainePaie} onChange={(v) => maj({ profil: { ...data.profil, prochainePaie: v } })} />
                   </label>
                 </div>
                 <p className="kh-min" style={{ marginTop: 10 }}>La clé API de l’analyse de Fab se règle dans l’onglet Paie & impôts.</p>
